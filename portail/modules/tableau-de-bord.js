@@ -56,6 +56,22 @@
   if(!ps.length)return empty('Aucun projet piloté par votre service.');
   return `<div class="tablewrap"><table><thead><tr><th>Projet</th><th>Responsable</th><th>Statut</th><th>Avancement</th><th>Retards</th></tr></thead><tbody>${ps.map(p=>{const r=H.missionsDe(p).filter(H.retard).length;return `<tr><td><button class="linklike" data-pm-projet-travaux="${p.id}">${esc(p.Titre)}</button><br><small>${esc(H.ref(p,'P'))}</small></td><td><strong>${esc(H.personne(p.ResponsableUID))}</strong></td><td>${H.statutTag(p.Statut)}</td><td>${mini(H.avancement(p))}</td><td>${r?H.tag(String(r),'tag-late'):'0'}</td></tr>`;}).join('')}</tbody></table></div><p class="resume">Cliquer sur un projet ouvre l’onglet Travaux avec ses missions.</p>`;
  }
+ /* « Mes attendus » : rendus en attente d'action de la personne. Sources actuelles : missions dont elle a la charge.
+    Les actions, décisions et validations (lots 2 et 3) alimenteront ce bloc sans changer sa présentation. */
+ function attendus(){
+  if(!meUid())return noMe();
+  const horizon=new Date(H.today().getTime()+7*86400000),items=[];
+  S.pm.Missions.filter(m=>m.ResponsableUID===meUid()&&!H.closed(m)).forEach(m=>{
+   const e=H.toDate(m.EcheanceCourante);
+   if(H.retard(m))items.push({m,rang:0,motif:'Rendu en retard',cls:'tag-late'});
+   else if(e&&e<=horizon)items.push({m,rang:1,motif:'À rendre sous 7 jours',cls:'tag-run'});
+   else if(H.sansEch(m))items.push({m,rang:2,motif:'Échéance à fixer',cls:'tag-none'});
+   else if(m.Statut==='À engager')items.push({m,rang:3,motif:'À engager',cls:''});
+  });
+  items.sort((a,b)=>a.rang-b.rang||H.compact(a.m,b.m));
+  if(!items.length)return empty('Aucun rendu en attente d’action de votre part.');
+  return `<ul class="mine">${items.map(({m,motif,cls})=>`<li><span class="t">${openLink(m)}</span><span>${H.dFr(m.EcheanceCourante)}</span><span class="m">${H.tag(motif,cls)} ${esc(H.ref(m,'M'))}</span></li>`).join('')}</ul><p class="resume">Les actions, décisions et validations en attente s’ajouteront ici avec le lot 2.</p>`;
+ }
  function view(){
   if(!T.ensure())return;
   const P=S.pm.Projets,M=S.pm.Missions,open=M.filter(m=>!H.closed(m)),late=M.filter(H.retard),none=M.filter(H.sansEch);
@@ -69,6 +85,7 @@
   ${S.error?`<div class="notice" role="alert">${esc(S.error)}</div>`:''}${anomalies?`<div class="notice" id="org-indicator"><strong>${anomalies}</strong> entité(s) présentent une anomalie d’organisation : consulter l’onglet Annuaire, rubrique Organisation.</div>`:''}
   <div class="kpis">${kpi(pEnCours.length,'Projets en cours',P.length+' projet(s) lisible(s)','', 'projets')}${kpi(open.length,'Missions ouvertes',M.length+' mission(s) lisible(s)','','ouvertes')}${kpi(late.length,'Missions en retard','Échéance dépassée','kpi-late','retard')}${kpi(none.length,'Sans échéance','À planifier','kpi-none','sans')}</div>
   <div class="dash">
+   <section class="panel c12 attendus" aria-labelledby="h-att"><h3 id="h-att">Mes attendus <small>rendus en attente d’action</small></h3>${attendus()}</section>
    <section class="panel c12" aria-labelledby="h-mine"><h3 id="h-mine">Mes missions en cours <small>${me.uid?esc(H.personne(me.uid)):''}</small></h3>${statutsPerso()}${mesMissions()}</section>
    <section class="panel c6" aria-labelledby="h-mp"><h3 id="h-mp">Mes projets en cours <small>avancement</small></h3>${mesProjets()}</section>
    <section class="panel c6" aria-labelledby="h-cc"><h3 id="h-cc">Projets auxquels je concours <small>par une mission</small></h3>${projetsConcours()}</section>
