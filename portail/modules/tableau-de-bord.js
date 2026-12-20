@@ -25,19 +25,6 @@
   if(!ms.length)return empty('Aucune mission en cours ne vous est confiée.');
   return `<ul class="mine">${ms.map(m=>{const p=H.byUid('Projets',m.ProjetUID);return `<li><span class="t">${openLink(m)}</span><span>${H.dFr(m.EcheanceCourante)}</span><span class="m">${esc(H.ref(m,'M'))}${p?' · '+esc(p.Titre):''} · ${H.etat(m)}</span></li>`;}).join('')}</ul>`;
  }
- function missionsService(){
-  if(!S.me.uid)return empty(S.me.error||'Service non déterminé.');
-  const ms=S.pm.Missions.filter(m=>!H.closed(m)&&H.inService(m)&&!H.isMineM(m)).sort(H.compact);
-  if(!ms.length)return empty('Aucune autre mission ouverte dans votre service.');
-  return `<div class="tablewrap"><table><thead><tr><th>Mission</th><th>En charge</th><th>État</th><th>Échéance</th></tr></thead><tbody>${ms.map(m=>`<tr><td>${openLink(m)}<br><small>${esc(H.ref(m,'M'))}</small></td><td><strong>${esc(H.personne(m.ResponsableUID))}</strong></td><td>${H.etat(m)}</td><td>${H.dFr(m.EcheanceCourante)}</td></tr>`).join('')}</tbody></table></div>`;
- }
- function projetsMoiService(){
-  if(!S.me.uid)return empty(S.me.error||'Aucune personne associée à votre compte.');
-  const ps=S.pm.Projets.filter(p=>H.isMineP(p)||H.inService(p));
-  if(!ps.length)return empty('Aucun projet ne vous concerne ni votre service.');
-  const role=p=>p.ResponsableUID===S.me.uid?'Vous êtes responsable':H.isMineP(p)?'Vous participez':'Projet du service';
-  return `<div class="tablewrap"><table><thead><tr><th>Projet</th><th>Votre rôle</th><th>Responsable</th><th>Statut</th><th>Avancement</th><th>Missions</th></tr></thead><tbody>${ps.map(p=>{const ms=H.missionsDe(p),r=ms.filter(H.retard).length;return `<tr><td><button class="linklike" data-pm-open-projet="${p.id}">${esc(p.Titre)}</button><br><small>${esc(H.ref(p,'P'))} · ${esc(H.entite(p.EntitePiloteUID))}</small></td><td>${esc(role(p))}</td><td>${esc(H.personne(p.ResponsableUID))}</td><td>${H.statutTag(p.Statut)}</td><td>${mini(H.avancement(p))}</td><td>${ms.length}${r?' '+H.tag(r+' en retard','tag-late'):''}</td></tr>`;}).join('')}</tbody></table></div>`;
- }
  function chefferie(){
   const P=S.pm.Projets,M=S.pm.Missions,uids=[...new Set([...P,...M].map(x=>x.EntitePiloteUID).filter(Boolean))];
   const rows=uids.map(u=>({u,np:P.filter(p=>p.EntitePiloteUID===u).length,open:M.filter(m=>m.EntitePiloteUID===u&&!H.closed(m)),})).map(x=>({...x,late:x.open.filter(H.retard).length,none:x.open.filter(H.sansEch).length})).sort((a,b)=>b.late-a.late||b.open.length-a.open.length);
@@ -45,9 +32,29 @@
   <h3 style="margin-top:22px">Tous les projets <small>service et responsable</small></h3><div class="tablewrap"><table><thead><tr><th>Projet</th><th>Service pilote</th><th>Responsable</th><th>Statut</th><th>Avancement</th></tr></thead><tbody>${P.map(p=>`<tr><td><button class="linklike" data-pm-open-projet="${p.id}">${esc(p.Titre)}</button></td><td>${esc(H.entite(p.EntitePiloteUID))}</td><td>${esc(H.personne(p.ResponsableUID))}</td><td>${H.statutTag(p.Statut)}</td><td>${mini(H.avancement(p))}</td></tr>`).join('')}</tbody></table></div>
   <h3 style="margin-top:22px">Toutes les missions ouvertes <small>service et responsable</small></h3><div class="tablewrap"><table><thead><tr><th>Mission</th><th>Service</th><th>Responsable</th><th>État</th><th>Échéance</th></tr></thead><tbody>${M.filter(m=>!H.closed(m)).sort(H.compact).map(m=>`<tr><td>${openLink(m)}<br><small>${esc(H.ref(m,'M'))}</small></td><td>${esc(H.entite(m.EntitePiloteUID))}</td><td>${esc(H.personne(m.ResponsableUID))}</td><td>${H.etat(m)}</td><td>${H.dFr(m.EcheanceCourante)}</td></tr>`).join('')}</tbody></table></div>`;
  }
- function aSurveiller(){
-  const ms=S.pm.Missions.filter(m=>H.retard(m)).sort(H.compact).slice(0,6);
-  return ms.length?`<ul class="mine">${ms.map(m=>`<li><span class="t">${openLink(m)}</span><span>${H.dFr(m.EcheanceCourante)}</span><span class="m">${esc(H.ref(m,'M'))} · ${esc(H.entite(m.EntitePiloteUID))} · ${esc(H.personne(m.ResponsableUID))}</span></li>`).join('')}</ul>`:empty('Aucune mission en retard.');
+ const meUid=()=>S.me.uid;
+ const noMe=()=>empty(S.me.error||'Aucune personne associée à votre compte.');
+ const prog=p=>{const a=H.avancement(p);return `<div class="prog"><div class="t"><button class="linklike" data-pm-open-projet="${p.id}">${esc(p.Titre)}</button>${H.missionsDe(p).filter(H.retard).length?H.tag(H.missionsDe(p).filter(H.retard).length+' en retard','tag-late'):''}</div><span class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${a.pct}" aria-label="Avancement de ${esc(p.Titre)}"><span class="fill" style="width:${a.pct}%"></span></span><b>${a.pct}&nbsp;%</b><small>${a.done} mission(s) terminée(s) sur ${a.total} · Responsable : ${esc(H.personne(p.ResponsableUID))}</small></div>`;};
+ function statutsPerso(){
+  if(!meUid())return '';
+  const mine=S.pm.Missions.filter(H.isMineM),max=Math.max(1,...BAR_ORDER.map(s=>mine.filter(m=>m.Statut===s).length));
+  return `<div class="statuts" role="group" aria-label="Mes missions par statut">${BAR_ORDER.map(s=>{const n=mine.filter(m=>m.Statut===s).length;return `<div class="stat-chip${n?'':' zero'}"><b>${n}</b><span>${esc(s)}</span></div>`;}).join('')}</div>`;
+ }
+ function mesProjets(){
+  if(!meUid())return noMe();
+  const ps=S.pm.Projets.filter(p=>p.ResponsableUID===meUid()&&p.Statut==='En cours');
+  return ps.length?ps.map(prog).join(''):empty('Vous ne pilotez aucun projet en cours.');
+ }
+ function projetsConcours(){
+  if(!meUid())return noMe();
+  const ps=S.pm.Projets.filter(p=>p.ResponsableUID!==meUid()&&H.missionsDe(p).some(H.isMineM));
+  return ps.length?ps.map(p=>prog(p)+`<small class="muted">Vos missions : ${H.missionsDe(p).filter(H.isMineM).length}</small>`).join(''):empty('Aucun autre projet auquel vous concourez par une mission.');
+ }
+ function projetsService(){
+  if(!meUid())return noMe();
+  const ps=S.pm.Projets.filter(H.inService);
+  if(!ps.length)return empty('Aucun projet piloté par votre service.');
+  return `<div class="tablewrap"><table><thead><tr><th>Projet</th><th>Responsable</th><th>Statut</th><th>Avancement</th><th>Retards</th></tr></thead><tbody>${ps.map(p=>{const r=H.missionsDe(p).filter(H.retard).length;return `<tr><td><button class="linklike" data-pm-projet-travaux="${p.id}">${esc(p.Titre)}</button><br><small>${esc(H.ref(p,'P'))}</small></td><td><strong>${esc(H.personne(p.ResponsableUID))}</strong></td><td>${H.statutTag(p.Statut)}</td><td>${mini(H.avancement(p))}</td><td>${r?H.tag(String(r),'tag-late'):'0'}</td></tr>`;}).join('')}</tbody></table></div><p class="resume">Cliquer sur un projet ouvre l’onglet Travaux avec ses missions.</p>`;
  }
  function view(){
   if(!T.ensure())return;
@@ -62,14 +69,10 @@
   ${S.error?`<div class="notice" role="alert">${esc(S.error)}</div>`:''}${anomalies?`<div class="notice" id="org-indicator"><strong>${anomalies}</strong> entité(s) présentent une anomalie d’organisation : consulter l’onglet Annuaire, rubrique Organisation.</div>`:''}
   <div class="kpis">${kpi(pEnCours.length,'Projets en cours',P.length+' projet(s) lisible(s)','', 'projets')}${kpi(open.length,'Missions ouvertes',M.length+' mission(s) lisible(s)','','ouvertes')}${kpi(late.length,'Missions en retard','Échéance dépassée','kpi-late','retard')}${kpi(none.length,'Sans échéance','À planifier','kpi-none','sans')}</div>
   <div class="dash">
-   <section class="panel c6" aria-labelledby="h-mine"><h3 id="h-mine">Mes missions en cours <small>${me.uid?esc(H.personne(me.uid)):''}</small></h3>${mesMissions()}</section>
-   <section class="panel c6" aria-labelledby="h-svc"><h3 id="h-svc">Missions ouvertes de mon service <small>collègues</small></h3>${missionsService()}</section>
-   <section class="panel c12" aria-labelledby="h-proj"><h3 id="h-proj">Suivi de mes projets et de ceux de mon service</h3>${projetsMoiService()}</section>
-   <section class="panel c6" aria-labelledby="h-sante"><h3 id="h-sante">Missions ouvertes : situation</h3>
-    <div class="stack" role="img" aria-label="${onTime} dans les délais, ${late.length} en retard, ${none.length} sans échéance"><span class="seg-ok" style="width:${pct(onTime,open.length)}%"></span><span class="seg-late" style="width:${pct(late.length,open.length)}%"></span><span class="seg-none" style="width:${pct(none.length,open.length)}%"></span></div>
-    <div class="legend2"><span><i class="seg-ok"></i>Dans les délais ${onTime}</span><span><i class="seg-late"></i>En retard ${late.length}</span><span><i class="seg-none"></i>Sans échéance ${none.length}</span></div>
-    <h3 style="margin-top:20px">À surveiller <small>en retard</small></h3>${aSurveiller()}</section>
-   <section class="panel c6" aria-labelledby="h-statut"><h3 id="h-statut">Missions par statut <small>${M.length} au total</small></h3>${BAR_ORDER.map(s=>hbar(s,M.filter(m=>m.Statut===s).length,max,s==='Annulée'?'grey':'')).join('')}</section>
+   <section class="panel c12" aria-labelledby="h-mine"><h3 id="h-mine">Mes missions en cours <small>${me.uid?esc(H.personne(me.uid)):''}</small></h3>${statutsPerso()}${mesMissions()}</section>
+   <section class="panel c6" aria-labelledby="h-mp"><h3 id="h-mp">Mes projets en cours <small>avancement</small></h3>${mesProjets()}</section>
+   <section class="panel c6" aria-labelledby="h-cc"><h3 id="h-cc">Projets auxquels je concours <small>par une mission</small></h3>${projetsConcours()}</section>
+   <section class="panel c12" aria-labelledby="h-ps"><h3 id="h-ps">Projets de mon service <small>avancement et responsables</small></h3>${projetsService()}</section>
    ${chef?`<section class="panel c12" aria-labelledby="h-chef"><h3 id="h-chef">Vue d’ensemble de la chefferie <small>tous services</small></h3>${chefferie()}</section>`:''}
    <section class="panel c12" aria-labelledby="h-ann"><h3 id="h-ann">Remplissage de l’annuaire <button type="button" class="linklike" data-dash="annuaire">Ouvrir l’annuaire →</button></h3>${annuaireBlock()}</section>
   </div>`;
@@ -78,6 +81,7 @@
    else if(a==='annuaire'){tab='directory';}
    else{tab='missions';S.m.scope='tous';S.m.statut='';S.m.projet='';S.m.service='';S.m.vue=a;}}));
   document.querySelectorAll('[data-svc]').forEach(b=>b.onclick=go(()=>{const [u,t]=b.dataset.svc.split('|');S.sel=null;tab=t;S.m.service=S.p.service=u;S.m.scope=S.p.scope='tous';S.m.vue='';S.m.statut='';S.m.projet='';S.p.statut='';}));
+  document.querySelectorAll('[data-pm-projet-travaux]').forEach(b=>b.onclick=go(()=>{const p=H.byUid('Projets',null)||S.pm.Projets.find(x=>x.id===Number(b.dataset.pmProjetTravaux));S.sel=null;tab='missions';S.m.projet=p.UID;S.m.scope='tous';S.m.vue='';S.m.statut='';S.m.service='';}));
   document.querySelectorAll('[data-pm-open]').forEach(b=>b.onclick=go(()=>{S.sel={t:'M',id:Number(b.dataset.pmOpen)};tab='missions';}));
   document.querySelectorAll('[data-pm-open-projet]').forEach(b=>b.onclick=go(()=>{S.sel={t:'P',id:Number(b.dataset.pmOpenProjet)};tab='projets';}));
   const sel=$('#me-select');if(sel)sel.onchange=ev=>{S.me.uid=ev.target.value;render();};
