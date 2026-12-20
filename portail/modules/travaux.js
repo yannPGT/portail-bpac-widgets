@@ -1,0 +1,146 @@
+/* Portail BPAC · module « Travaux » (projets et missions réunis) : lecture seule.
+   Les droits sont portés par les règles d'accès Grist : le widget n'affiche que les lignes que Grist renvoie. */
+(function(){
+ 'use strict';
+ const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires'];
+ const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
+ const state={pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
+  me:{options:[],uid:'',error:'',loaded:false},
+  m:{q:'',statut:'',scope:'tous',vue:'',projet:''},p:{q:'',statut:'',scope:'tous'}};
+ const fmtDay=new Intl.DateTimeFormat('fr-CA',{timeZone:TZ});
+ const toDate=v=>{if(v===null||v===undefined||v==='')return null;if(typeof v==='number')return new Date(v*1000);const d=new Date(String(v).slice(0,10)+'T00:00:00');return isNaN(d)?null:d;};
+ const dFr=v=>{const d=toDate(v);return d?d.toLocaleDateString('fr-FR',{timeZone:TZ}):'—';};
+ const today=()=>new Date(fmtDay.format(new Date())+'T00:00:00');
+ const closed=m=>CLOSED.includes(m.Statut);
+ const retard=m=>{if(typeof m.EnRetard==='boolean')return m.EnRetard;const e=toDate(m.EcheanceCourante);return !!e&&!closed(m)&&e<today();};
+ const sansEch=m=>typeof m.SansEcheance==='boolean'?m.SansEcheance:(!toDate(m.EcheanceCourante)&&!closed(m));
+ const personne=uid=>{if(!uid)return '—';const p=(fullData.Personnes||[]).find(x=>x.UID===uid);return p?[p.Prenom,p.Nom].filter(Boolean).join(' '):uid;};
+ const entite=uid=>{if(!uid)return '—';const e=(fullData.Entites||[]).find(x=>x.UID===uid);return e?(e.Sigle||e.Libelle):uid;};
+ const ref=(r,t)=>r.Reference||((t==='P'?'PRJ-':'MIS-')+String(r.CreeLe||'').slice(0,4)+'-'+String(r.id).padStart(4,'0'));
+ const byId=(t,id)=>state.pm[t].find(r=>r.id===id);
+ const byUid=(t,uid)=>state.pm[t].find(r=>r.UID===uid);
+ const missionsDe=p=>state.pm.Missions.filter(m=>m.ProjetUID===p.UID);
+ const compact=(a,b)=>String(toDate(a.EcheanceCourante)?.getTime()??9e15).localeCompare(String(toDate(b.EcheanceCourante)?.getTime()??9e15),undefined,{numeric:true});
+ /* Avancement (CdC PRJ-05) : missions terminées / missions non annulées, sur les missions lisibles. */
+ function avancement(p){const ms=missionsDe(p).filter(m=>m.Statut!=='Annulée');const t=ms.filter(m=>m.Statut==='Terminée').length;return{done:t,total:ms.length,pct:ms.length?Math.round(100*t/ms.length):0};}
+ const STATUT_CLS={'En cours':'tag-run','Terminée':'tag-done','Terminé':'tag-done','Annulée':'tag','Suspendue':'tag-wait','Suspendu':'tag-wait','En attente interne':'tag-wait','En attente externe':'tag-wait'};
+ const tag=(txt,cls)=>`<span class="tag ${cls||''}">${esc(txt)}</span>`;
+ const statutTag=s=>tag(s,STATUT_CLS[s]||'');
+ const etat=m=>statutTag(m.Statut)+(retard(m)?' '+tag('En retard','tag-late'):'')+(sansEch(m)?' '+tag('Sans échéance','tag-none'):'');
+
+ /* Identité : le widget ne lit pas le courriel du compte ; la ligne Habilitations renvoyée par Grist désigne la personne. */
+ async function loadMe(){
+  const me=state.me;me.error='';
+  if(!live){const ids=[...new Set(state.pm.Missions.map(m=>m.ResponsableUID).filter(Boolean))];me.options=ids.map(u=>({uid:u,label:personne(u)}));}
+  else{
+   try{const rows=C.rows(await grist.docApi.fetchTable('Habilitations'));me.options=rows.filter(r=>r.PersonneUID).map(r=>({uid:r.PersonneUID,label:r.CourrielCompte||personne(r.PersonneUID)}));
+    if(!me.options.length)me.error='Votre compte n’est relié à aucune personne de l’annuaire : « mes missions » est indisponible.';}
+   catch(e){me.options=[];me.error='Identité non déterminée ('+(e.message||e)+') : « mes missions » est indisponible.';}
+  }
+  if(!me.options.some(o=>o.uid===me.uid))me.uid=me.options[0]?.uid||'';
+  me.loaded=true;
+ }
+ function myEntites(){
+  const uid=state.me.uid;if(!uid)return new Set();
+  const out=new Set(),p=(fullData.Personnes||[]).find(x=>x.UID===uid),e=p&&(fullData.Entites||[]).find(x=>x.id===p.Entite);
+  if(e&&e.UID)out.add(e.UID);
+  if(!out.size)state.pm.Missions.filter(m=>m.ResponsableUID===uid&&m.EntitePiloteUID).forEach(m=>out.add(m.EntitePiloteUID));
+  return out;
+ }
+ const partenaires=m=>state.pm.MissionsPartenaires.filter(x=>x.MissionUID===m.UID).map(x=>x.PersonneUID);
+ const isMineM=m=>!!state.me.uid&&(m.ResponsableUID===state.me.uid||partenaires(m).includes(state.me.uid));
+ const isMineP=p=>!!state.me.uid&&(p.ResponsableUID===state.me.uid||missionsDe(p).some(isMineM));
+ const inService=r=>myEntites().has(r.EntitePiloteUID);
+
+ async function loadPM(){
+  state.error='';
+  if(!live){state.pm=Object.fromEntries(PM_TABLES.map(t=>[t,structuredClone((window.DEMO_PM||{})[t]||[])]));}
+  else{
+   const next={};
+   await Promise.all(PM_TABLES.map(async t=>{try{next[t]=C.rows(await grist.docApi.fetchTable(t));}catch(e){next[t]=[];if(t==='Projets'||t==='Missions')state.error='Table '+t+' inaccessible : '+(e.message||e);}}));
+   state.pm=next;
+  }
+  await loadMe();state.ready=true;
+ }
+ function ensure(){
+  if(state.ready)return true;
+  $('#view').innerHTML='<p class="empty" role="status">Chargement des projets et des missions…</p>';
+  loadPM().catch(e=>{state.error='Lecture impossible : '+(e.message||e);state.ready=true;}).then(()=>render());
+  return false;
+ }
+
+ /* ---------- Vues ---------- */
+ const chips=(label,name,opts,cur)=>`<div class="chips" role="group" aria-label="${esc(label)}"><span class="lab">${esc(label)}</span>${opts.map(([v,t])=>`<button type="button" class="chip" data-f="${name}" data-v="${esc(v)}" aria-pressed="${cur===v}">${esc(t)}</button>`).join('')}</div>`;
+ const miniProg=a=>`<div class="mini-prog" title="${a.done} sur ${a.total} mission(s) terminée(s)"><span class="track"><span class="fill" style="width:${a.pct}%"></span></span><b>${a.pct}&nbsp;%</b></div>`;
+ function missionTable(ms,withProject){
+  return `<div class="tablewrap"><table><thead><tr><th>Référence</th><th>Mission</th>${withProject?'<th>Projet</th>':''}<th>État</th><th>Échéance</th><th>Service</th><th>Responsable</th></tr></thead><tbody>${ms.map(m=>{const p=byUid('Projets',m.ProjetUID);return `<tr><td>${esc(ref(m,'M'))}</td><td><button class="linklike" data-pm-mission="${m.id}">${esc(m.Intitule)}</button></td>${withProject?`<td>${p?esc(p.Titre):'—'}</td>`:''}<td>${etat(m)}</td><td>${dFr(m.EcheanceCourante)}</td><td>${esc(entite(m.EntitePiloteUID))}</td><td>${esc(personne(m.ResponsableUID))}</td></tr>`;}).join('')}</tbody></table></div>`;
+ }
+ function head(){
+  const nP=state.pm.Projets.length,nM=state.pm.Missions.length;
+  return `<div class="page-head"><div><h2>Travaux</h2><p>Projets et missions auxquels votre profil donne accès.</p></div><div class="seg" role="group" aria-label="Affichage"><button type="button" data-pm-view="projets" aria-pressed="${tab==='projets'}">Projets (${nP})</button><button type="button" data-pm-view="missions" aria-pressed="${tab==='missions'}">Missions (${nM})</button></div></div>${state.error?`<div class="notice" role="alert">${esc(state.error)}</div>`:''}`;
+ }
+ const scopeOpts=what=>[['tous','Tous'],['moi','Mes '+what],['service','Mon service']];
+ const meNote=()=>state.me.error&&(state.m.scope!=='tous'||state.p.scope!=='tous')?`<div class="notice" role="status">${esc(state.me.error)}</div>`:'';
+ function projetsView(){
+  const f=state.p,q=C.norm(f.q||'');
+  const rows=state.pm.Projets.filter(p=>(!f.statut||p.Statut===f.statut)&&(f.scope==='tous'||(f.scope==='moi'?isMineP(p):inService(p)))&&(!q||C.norm([p.Titre,ref(p,'P'),personne(p.ResponsableUID),entite(p.EntitePiloteUID)].join(' ')).includes(q)));
+  const statuts=[...new Set(state.pm.Projets.map(p=>p.Statut).filter(Boolean))];
+  return head()+meNote()+`<div class="filters">${chips('Afficher','p-scope',scopeOpts('projets'),f.scope)}<input id="pf-q" type="search" aria-label="Rechercher un projet" placeholder="Rechercher un projet…" value="${esc(f.q)}"><select id="pf-s" aria-label="Statut du projet"><option value="">Tous les statuts</option>${statuts.map(s=>`<option ${s===f.statut?'selected':''}>${esc(s)}</option>`).join('')}</select></div>
+  <p class="resume">${rows.length} projet(s) affiché(s).</p>
+  <section class="panel">${rows.length?`<div class="tablewrap"><table><thead><tr><th>Référence</th><th>Projet</th><th>Statut</th><th>Service pilote</th><th>Responsable</th><th>Avancement</th><th>Missions</th></tr></thead><tbody>${rows.map(p=>{const ms=missionsDe(p),r=ms.filter(retard).length;return `<tr><td>${esc(ref(p,'P'))}</td><td><button class="linklike" data-pm-projet="${p.id}">${esc(p.Titre)}</button><br><small>${esc(p.Type||'')}</small></td><td>${statutTag(p.Statut)}</td><td>${esc(entite(p.EntitePiloteUID))}</td><td>${esc(personne(p.ResponsableUID))}</td><td>${miniProg(avancement(p))}</td><td><button class="linklike" data-pm-drill="${esc(p.UID)}">${ms.length} mission(s) →</button>${r?'<br>'+tag(r+' en retard','tag-late'):''}</td></tr>`;}).join('')}</tbody></table></div>`:'<p class="empty">Aucun projet ne correspond à ces critères.</p>'}</section>
+  <p class="resume">Les totaux et l’avancement ne portent que sur les missions que vous pouvez lire.</p>`;
+ }
+ function missionsView(){
+  const f=state.m,q=C.norm(f.q||''),proj=f.projet&&byUid('Projets',f.projet);
+  const rows=state.pm.Missions.filter(m=>(!f.statut||m.Statut===f.statut)&&(!f.projet||m.ProjetUID===f.projet)&&(f.scope==='tous'||(f.scope==='moi'?isMineM(m):inService(m)))&&(!q||C.norm([m.Intitule,ref(m,'M'),personne(m.ResponsableUID)].join(' ')).includes(q))&&(f.vue===''||(f.vue==='retard'&&retard(m))||(f.vue==='sans'&&sansEch(m))||(f.vue==='ouvertes'&&!closed(m)))).sort(compact);
+  return head()+meNote()+`<div class="filters">${chips('Afficher','m-scope',scopeOpts('missions'),f.scope)}${chips('Situation','m-vue',[['','Toutes'],['ouvertes','Ouvertes'],['retard','En retard'],['sans','Sans échéance']],f.vue)}</div>
+  <div class="filters"><input id="mf-q" type="search" aria-label="Rechercher une mission" placeholder="Rechercher une mission…" value="${esc(f.q)}"><select id="mf-s" aria-label="Statut de la mission"><option value="">Tous les statuts</option>${STATUTS_MISSION.map(s=>`<option ${s===f.statut?'selected':''}>${esc(s)}</option>`).join('')}</select>${proj?`<button type="button" class="chip" data-pm-drill="" aria-label="Retirer le filtre sur le projet">Projet : ${esc(proj.Titre)} ✕</button>`:''}</div>
+  <p class="resume">${rows.length} mission(s) affichée(s).</p>
+  <section class="panel">${rows.length?missionTable(rows,!proj):'<p class="empty">Aucune mission ne correspond à ces critères.</p>'}</section>`;
+ }
+ function projetFiche(p){
+  const ms=missionsDe(p).sort(compact),jal=state.pm.Jalons.filter(j=>j.ProjetUID===p.UID&&!j.MissionUID),acc=state.pm.ProjetsAcces.filter(a=>a.ProjetUID===p.UID),a=avancement(p);
+  return `<button class="secondary back" id="pm-back">← Retour aux projets</button><div class="page-head"><div><h2>${esc(p.Titre)}</h2><p>${esc(ref(p,'P'))} · ${esc(p.Type||'')}</p></div><div>${statutTag(p.Statut)}</div></div>
+  <div class="fiche-meta"><div><small>Service pilote</small>${esc(entite(p.EntitePiloteUID))}</div><div><small>Responsable</small>${esc(personne(p.ResponsableUID))}</div><div><small>Période</small>${dFr(p.DateDebut)} → ${toDate(p.DateFin)?dFr(p.DateFin):'sans date de fin'}</div><div><small>Priorité · visibilité</small>${esc(p.Priorite||'—')} · ${esc(p.Visibilite||'—')}</div><div><small>Avancement</small>${miniProg(a)}<small>${a.done} / ${a.total} mission(s)</small></div></div>
+  <section class="panel"><h3>Contexte et objectifs</h3>${p.Contexte!==undefined&&p.Contexte!==null?`<p><strong>Contexte :</strong> ${esc(p.Contexte||'—')}</p><p><strong>Objectifs :</strong> ${esc(p.Objectifs||'—')}</p>`:'<p class="empty">Réservés aux membres du projet.</p>'}</section>
+  <section class="panel"><h3>Missions du projet <small>${ms.length} lisible(s)</small></h3>${ms.length?missionTable(ms,false):'<p class="empty">Aucune mission lisible.</p>'}</section>
+  <section class="panel"><h3>Jalons</h3>${jal.length?'<ul>'+jal.map(j=>`<li>${esc(j.Titre)} · ${dFr(j.Echeance)} · ${esc(j.Etat||'')}</li>`).join('')+'</ul>':'<p class="empty">Aucun jalon.</p>'}</section>
+  ${acc.length?`<section class="panel"><h3>Accès ajoutés</h3><ul>${acc.map(x=>`<li>${esc(x.EntiteUID?entite(x.EntiteUID):x.PersonneUID?personne(x.PersonneUID):'Invité : '+x.CourrielInvite)} · ${esc(x.Droit||'')}${x.DateFin?' · jusqu’au '+dFr(x.DateFin):''}</li>`).join('')}</ul></section>`:''}`;
+ }
+ function missionFiche(m){
+  const p=byUid('Projets',m.ProjetUID),jal=state.pm.Jalons.filter(j=>j.MissionUID===m.UID),liens=state.pm.MissionsLiens.filter(l=>l.MissionSourceUID===m.UID||l.MissionCibleUID===m.UID),part=state.pm.MissionsPartenaires.filter(x=>x.MissionUID===m.UID),acc=state.pm.MissionsAcces.filter(a=>a.MissionUID===m.UID);
+  const nom=uid=>{const x=byUid('Missions',uid);return x?`${ref(x,'M')} · ${x.Intitule}`:'mission non accessible';};
+  return `<button class="secondary back" id="pm-back">← Retour aux missions</button><div class="page-head"><div><h2>${esc(m.Intitule)}</h2><p>${esc(ref(m,'M'))} · Priorité ${esc(m.Priorite||'—')} · Visibilité ${esc(m.Visibilite||'—')}</p></div><div>${etat(m)}</div></div>
+  <nav class="sub" aria-label="Fiche mission"><button role="tab" aria-selected="true">Synthèse</button><button role="tab" disabled title="Lot 2">Fil de suivi</button><button role="tab" disabled title="Lot 2">Actions</button><button role="tab" disabled title="Lot 3">Documents</button><button role="tab" disabled title="Lot 3">Workflows</button></nav>
+  <div class="fiche-meta"><div><small>Projet</small>${p?esc(ref(p,'P')+' · '+p.Titre):'non accessible'}</div><div><small>Service pilote</small>${esc(entite(m.EntitePiloteUID))}</div><div><small>Responsable</small>${esc(personne(m.ResponsableUID))}</div><div><small>Échéance initiale</small>${dFr(m.EcheanceInitiale)}</div><div><small>Échéance courante</small>${dFr(m.EcheanceCourante)}</div></div>
+  ${m.MotifAttente||m.Resultat?`<section class="panel">${m.MotifAttente?`<p><strong>Motif d’attente :</strong> ${esc(m.MotifAttente)}</p>`:''}${m.Resultat?`<p><strong>Résultat :</strong> ${esc(m.Resultat)}</p>`:''}</section>`:''}
+  ${liens.length?`<section class="panel"><h3>Liens</h3><ul>${liens.map(l=>l.MissionSourceUID===m.UID?`<li>${esc(l.Type)} → ${esc(nom(l.MissionCibleUID))}</li>`:`<li>${esc(nom(l.MissionSourceUID))} → ${esc(l.Type)} (cette mission)</li>`).join('')}</ul></section>`:''}
+  ${jal.length?`<section class="panel"><h3>Jalons</h3><ul>${jal.map(j=>`<li>${esc(j.Titre)} · ${dFr(j.Echeance)} · ${esc(j.Etat||'')}</li>`).join('')}</ul></section>`:''}
+  ${part.length?`<section class="panel"><h3>Partenaires</h3><ul>${part.map(x=>`<li>${esc(personne(x.PersonneUID))}</li>`).join('')}</ul></section>`:''}
+  ${acc.length?`<section class="panel"><h3>Accès ajoutés</h3><ul>${acc.map(a=>`<li>${esc(a.EntiteUID?entite(a.EntiteUID):a.PersonneUID?personne(a.PersonneUID):'Invité : '+a.CourrielInvite)} · ${esc(a.Droit||'')}${a.DateFin?' · jusqu’au '+dFr(a.DateFin):''}</li>`).join('')}</ul></section>`:''}`;
+ }
+ function refocus(id){const e=$(id);if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}}
+ function bind(){
+  const go=fn=>()=>{fn();render();};
+  document.querySelectorAll('[data-pm-view]').forEach(b=>b.onclick=go(()=>{tab=b.dataset.pmView;state.sel=null;}));
+  document.querySelectorAll('[data-pm-projet]').forEach(b=>b.onclick=go(()=>{state.sel={t:'P',id:Number(b.dataset.pmProjet)};}));
+  document.querySelectorAll('[data-pm-mission]').forEach(b=>b.onclick=go(()=>{state.sel={t:'M',id:Number(b.dataset.pmMission)};tab='missions';}));
+  document.querySelectorAll('[data-pm-drill]').forEach(b=>b.onclick=go(()=>{state.m.projet=b.dataset.pmDrill;state.sel=null;tab='missions';}));
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=go(()=>{const [k,w]=b.dataset.f.split('-');(k==='p'?state.p:state.m)[w]=b.dataset.v;}));
+  const back=$('#pm-back');if(back)back.onclick=go(()=>{const t=state.sel&&state.sel.t;state.sel=null;tab=t==='P'?'projets':'missions';});
+  [['#pf-q',state.p,'q'],['#mf-q',state.m,'q']].forEach(([id,o,k])=>{const e=$(id);if(e)e.oninput=ev=>{o[k]=ev.target.value;render();refocus(id);};});
+  const ps=$('#pf-s');if(ps)ps.onchange=ev=>{state.p.statut=ev.target.value;render();};
+  const ms=$('#mf-s');if(ms)ms.onchange=ev=>{state.m.statut=ev.target.value;render();};
+ }
+ function travauxView(){
+  if(!ensure())return;
+  let html;
+  if(state.sel&&state.sel.t==='P'&&byId('Projets',state.sel.id))html=projetFiche(byId('Projets',state.sel.id));
+  else if(state.sel&&state.sel.t==='M'&&byId('Missions',state.sel.id))html=missionFiche(byId('Missions',state.sel.id));
+  else html=tab==='projets'?projetsView():missionsView();
+  $('#view').innerHTML=html;bind();
+ }
+ const baseLoad=load;
+ load=async function(){await baseLoad();try{await loadPM();}catch(e){state.error='Lecture des projets et missions impossible : '+(e.message||e);state.ready=true;}};
+ window.PortailTravaux={state,ensure,travauxView,helpers:{retard,sansEch,closed,avancement,isMineM,isMineP,inService,personne,entite,ref,dFr,toDate,tag,statutTag,etat,missionsDe,byUid,compact,today},STATUTS_MISSION};
+})();
