@@ -124,3 +124,26 @@ footer.footer{padding:14px 30px}
 .stat-chip b{font-size:24px;line-height:1.15;color:var(--blue)}.stat-chip span{font-size:12px;color:var(--ink2)}
 .stat-chip.zero{background:var(--panel)}.stat-chip.zero b{color:var(--muted)}
 .attendus{border-left:5px solid var(--blue)}
+/* V0.13 : accueil opérationnel */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.panel h4{margin:16px 0 4px;font-size:14px;color:var(--ink2)}.panel h4:first-of-type{margin-top:0}.panel h4 small{font-weight:400;color:var(--muted)}
+.mine li.is-late{border-left:3px solid var(--late);padding-left:10px}
+.mine li .tag{margin-right:4px}
+.statuts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.stat-chip{flex-direction:row;align-items:baseline;gap:6px;padding:4px 12px;border-radius:999px}
+.stat-chip b{font-size:16px}.stat-chip span{font-size:13px}
+nav.main button{padding:12px 16px}
+@media(max-width:600px){
+ nav.main{gap:0;padding-top:4px;-webkit-mask-image:linear-gradient(to right,#000 92%,transparent);mask-image:linear-gradient(to right,#000 92%,transparent)}
+ nav.main button{padding:10px 11px;font-size:14px}
+ .site-top{padding:10px 16px;gap:12px}.site-top .org{font-size:.9rem;padding-left:12px}
+ .site-bar{padding-top:10px}
+ table.rtable{border:0}.rtable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+ .rtable tr{display:block;border:1px solid var(--line);border-radius:var(--radius);margin:0 0 10px;padding:6px 10px}
+ .rtable td{display:flex;justify-content:space-between;gap:12px;border:0;padding:4px 0;text-align:right}
+ .rtable td:before{content:attr(data-label);font-weight:700;color:var(--ink2);text-align:left;flex:none}
+ .rtable td>*{text-align:right}
+ .rtable tbody tr:hover td{background:transparent}
+ .tablewrap{overflow-x:visible}
+ .dash>.panel{padding:14px}
+}

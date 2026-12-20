@@ -21,6 +21,9 @@
   $('#view').insertAdjacentHTML('afterbegin',`<nav class="sub" aria-label="Rubriques de l’annuaire">${SUB.filter(([k])=>k!=='organisation'||nat).map(([k,t])=>`<button type="button" role="tab" data-sub="${k}" aria-selected="${tab===k}">${t}</button>`).join('')}</nav>`);
   document.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{tab=b.dataset.sub;render();});
  };
+ /* Tableaux adaptatifs : sous 600 px, chaque ligne devient une carte ; étiquettes tirées des en-têtes. */
+ function adaptTables(){document.querySelectorAll('#view .tablewrap table, #view table.rtable').forEach(t=>{t.classList.add('rtable');const h=[...t.querySelectorAll('thead th')].map(x=>x.textContent.trim());t.querySelectorAll('tbody tr').forEach(r=>[...r.children].forEach((c,i)=>{if(h[i]&&!c.dataset.label)c.dataset.label=h[i];}));if(!t.getAttribute('aria-label')&&!t.querySelector('caption')){const t3=t.closest('section')?.querySelector('h2,h3');if(t3)t.setAttribute('aria-label',t3.textContent.trim());}});}
+ const finalRender=render;render=function(){finalRender();if(tab==='home'||tab==='projets'||tab==='missions')adaptTables();};
  document.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>{const s=b.dataset.section;if(SECTION[tab]!==s){tab=s==='home'?'home':s==='travaux'?'projets':s==='apps'?'apps':'directory';}window.PortailTravaux.state.sel=null;render();});
  render();
 })();
