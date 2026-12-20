@@ -66,7 +66,8 @@
    if(H.retard(m))items.push({m,rang:0,motif:'Rendu en retard',cls:'tag-late'});
    else if(e&&e<=horizon)items.push({m,rang:1,motif:'À rendre sous 7 jours',cls:'tag-run'});
    else if(H.sansEch(m))items.push({m,rang:2,motif:'Échéance à fixer',cls:'tag-none'});
-   else if(m.Statut==='À engager')items.push({m,rang:3,motif:'À engager',cls:''});
+   else if(['En attente interne','En attente externe'].includes(m.Statut))items.push({m,rang:3,motif:m.Statut==='En attente interne'?'Relance interne à assurer':'Retour externe à relancer',cls:'tag-wait'});
+   else if(m.Statut==='À engager')items.push({m,rang:4,motif:'À engager',cls:''});
   });
   items.sort((a,b)=>a.rang-b.rang||H.compact(a.m,b.m));
   if(!items.length)return empty('Aucun rendu en attente d’action de votre part.');
