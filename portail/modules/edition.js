@@ -164,12 +164,12 @@
 
 
  /* ---------- Documents et liens (références vers les sources ; aucun fichier n'est stocké dans Grist) ---------- */
- const SOURCES=['Réseau interne','Resana','Fichier partagé','Site web','Autre'],TYPES_DOC=['Document','Compte rendu','Note','Support de réunion','Autre'];
+ const SOURCES=['Réseau interne','Resana','Fichier partagé','Site web','Autre'],TYPES_DOC=['Espace documentaire','Document','Compte rendu','Note','Support de réunion','Autre'];
  const urlOk=u=>/^https?:\/\/\S+$/i.test(u)||/^file:\/\/\S+$/i.test(u)||/^\\\\[^\\\s]+\\\S+/.test(u);
- function docForm(missionUid,projetUid){
+ function docForm(missionUid,projetUid,defType='Document'){
   const cible=missionUid?(S.pm.Missions.find(m=>m.UID===missionUid)||{}).Intitule:(S.pm.Projets.find(p=>p.UID===projetUid)||{}).Titre;
   dlg('Ajouter un document ou un lien',`<p>Rattaché à : <strong>${esc(cible||'')}</strong></p>${field('Titre *',text('Titre','',true))}${field('Adresse ou chemin *',text('Url','',true),'https://… (Resana, site) ou chemin réseau \\\\serveur\\dossier\\fichier. Le fichier lui-même n’est pas stocké dans le portail.')}
-   <div class="ed-grid">${field('Source',sel('Source',SOURCES,'Resana'))}${field('Type',sel('Type',TYPES_DOC,'Document'))}</div>${field('Description',area('Description',''))}`);
+   <div class="ed-grid">${field('Source',sel('Source',SOURCES,'Resana'))}${field('Type',sel('Type',TYPES_DOC,defType),defType==='Espace documentaire'?'':'Choisissez « Espace documentaire » pour le dossier où se déposent tous les documents.')}</div>${field('Description',area('Description',''))}`);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=n=>val(f,n);err('');
    if(!v('Titre'))return err('Le titre est obligatoire.');
    if(!urlOk(v('Url')))return err('Adresse non reconnue : utilisez https://, file:// ou un chemin réseau \\\\serveur\\dossier.');
@@ -194,7 +194,7 @@
    case 'add-collab':return m&&collabForm(m);
    case 'rm-collab':return m&&retirerCollab(m,b.dataset.uid);
    case 'edit-projet':return p&&projetForm(p);
-   case 'add-doc':return docForm(b.dataset.mission||'',b.dataset.projet||'');
+   case 'add-doc':return docForm(b.dataset.mission||'',b.dataset.projet||'',b.dataset.type||'Document');
    case 'rm-doc':{const d=S.pm.Documents.find(x=>x.id===id);return d&&retirerDoc(d);}
    case 'copy-url':return navigator.clipboard&&navigator.clipboard.writeText(b.dataset.url).then(()=>say('Chemin copié.'),()=>say('Copie impossible : sélectionnez le chemin manuellement.'));
   }
