@@ -93,7 +93,10 @@
  const isWeb=u=>/^https?:\/\//i.test(u||'');
  const docsDe=o=>state.pm.Documents.filter(d=>o.Statut!==undefined&&o.ProjetUID!==undefined&&o.Intitule!==undefined?d.MissionUID===o.UID:(d.ProjetUID===o.UID&&!d.MissionUID)).sort((a,b)=>String(b.AjouteLe||'').localeCompare(String(a.AjouteLe||'')));
  const docsProjet=p=>state.pm.Documents.filter(d=>d.ProjetUID===p.UID||missionsDe(p).some(m=>m.UID===d.MissionUID)).sort((a,b)=>String(b.AjouteLe||'').localeCompare(String(a.AjouteLe||'')));
- const docLink=d=>isWeb(d.Url)?`<a href="${esc(d.Url)}" target="_blank" rel="noopener noreferrer">${esc(d.Titre||d.Url)}</a>`:`<span>${esc(d.Titre||d.Url)}</span> <button type="button" class="linklike" data-ed="copy-url" data-url="${esc(d.Url)}">Copier le chemin</button>`;
+ const hasFile=d=>Array.isArray(d.Fichier)&&d.Fichier.length>1;
+ const docLink=d=>{const dl=hasFile(d)?`<button type="button" class="linklike" data-ed="dl-doc" data-id="${d.id}">Télécharger le fichier</button>`:'';
+  if(!d.Url)return `<span>${esc(d.Titre||'Fichier')}</span> ${dl}`;
+  return (isWeb(d.Url)?`<a href="${esc(d.Url)}" target="_blank" rel="noopener noreferrer">${esc(d.Titre||d.Url)}</a>`:`<span>${esc(d.Titre||d.Url)}</span> <button type="button" class="linklike" data-ed="copy-url" data-url="${esc(d.Url)}">Copier le chemin</button>`)+' '+dl;};
  const espaceCard=(o,can,attr)=>{const e=state.pm.Documents.find(d=>d.Type==='Espace documentaire'&&(o.Titre!==undefined?(d.ProjetUID===o.UID&&!d.MissionUID):d.MissionUID===o.UID));return `<div class="espace"><div><small>Espace documentaire</small>${e?docLink(e):'<span class="muted">Aucun espace défini</span>'}${e&&e.Description?`<br><small>${esc(e.Description)}</small>`:''}</div>${!e&&can?`<button type="button" data-ed="add-doc" ${attr} data-type="Espace documentaire">Définir l’espace documentaire</button>`:''}</div>`;};
  function docsTable(ds,canDel,withCible){
   if(!ds.length)return '<p class="empty">Aucun document ni lien.</p>';
@@ -148,7 +151,7 @@
   <section class="panel"><h3>Contexte et objectifs</h3>${p.Contexte!==undefined&&p.Contexte!==null?`<p><strong>Contexte :</strong> ${esc(p.Contexte||'—')}</p><p><strong>Objectifs :</strong> ${esc(p.Objectifs||'—')}</p><p><strong>Attendus :</strong> ${esc(p.Attendus||'—')}</p>`:'<p class="empty">Réservés aux membres du projet.</p>'}</section>
   <section class="panel"><h3>Missions du projet <small>${ms.length} lisible(s)</small></h3>${ms.length?missionTable(ms,false):'<p class="empty">Aucune mission lisible.</p>'}</section>
   ${notePanel(p)}
-  <section class="panel"><h3>Documents et liens du projet <small>${docsProjet(p).length}</small>${canP(p)?`<button type="button" class="secondary" data-ed="add-doc" data-projet="${esc(p.UID)}">+ Ajouter un lien</button>`:''}</h3>${espaceCard(p,canP(p),`data-projet="${esc(p.UID)}"`)}${docsTable(docsProjet(p).filter(d=>d.Type!=='Espace documentaire'),d=>canPG(p)||d.AjouteParUID===state.me.uid,true)}</section>
+  <section class="panel"><h3>Documents et liens du projet <small>${docsProjet(p).length}</small>${canP(p)?`<button type="button" class="secondary" data-ed="add-doc" data-projet="${esc(p.UID)}">+ Ajouter un document ou un lien</button>`:''}</h3>${espaceCard(p,canP(p),`data-projet="${esc(p.UID)}"`)}${docsTable(docsProjet(p).filter(d=>d.Type!=='Espace documentaire'),d=>canPG(p)||d.AjouteParUID===state.me.uid,true)}</section>
   <section class="panel"><h3>Jalons</h3>${jal.length?'<ul>'+jal.map(j=>`<li>${esc(j.Titre)} · ${dFr(j.Echeance)} · ${esc(j.Etat||'')}</li>`).join('')+'</ul>':'<p class="empty">Aucun jalon.</p>'}</section>
   ${acc.length?`<section class="panel"><h3>Accès ajoutés</h3><ul>${acc.map(x=>`<li>${esc(x.EntiteUID?entite(x.EntiteUID):x.PersonneUID?personne(x.PersonneUID):'Invité : '+x.CourrielInvite)} · ${esc(x.Droit||'')}${x.DateFin?' · jusqu’au '+dFr(x.DateFin):''}</li>`).join('')}</ul></section>`:''}`;
  }
@@ -162,7 +165,7 @@
   ${m.Contexte||m.Attendus?`<section class="panel">${m.Contexte?`<p><strong>Contexte :</strong> ${esc(m.Contexte)}</p>`:''}${m.Attendus?`<p><strong>Attendus :</strong> ${esc(m.Attendus)}</p>`:''}</section>`:''}
   ${m.MotifAttente||m.Resultat?`<section class="panel">${m.MotifAttente?`<p><strong>Motif d’attente :</strong> ${esc(m.MotifAttente)}</p>`:''}${m.Resultat?`<p><strong>Résultat :</strong> ${esc(m.Resultat)}</p>`:''}</section>`:''}
   ${notePanel(m)}
-  <section class="panel"><h3>Documents et liens <small>${docsDe(m).length}</small>${canM(m)?`<button type="button" class="secondary" data-ed="add-doc" data-mission="${esc(m.UID)}">+ Ajouter un lien</button>`:''}</h3>${espaceCard(m,canM(m),`data-mission="${esc(m.UID)}"`)}${docsTable(docsDe(m).filter(d=>d.Type!=='Espace documentaire'),d=>canMG(m)||d.AjouteParUID===state.me.uid,false)}</section>
+  <section class="panel"><h3>Documents et liens <small>${docsDe(m).length}</small>${canM(m)?`<button type="button" class="secondary" data-ed="add-doc" data-mission="${esc(m.UID)}">+ Ajouter un document ou un lien</button>`:''}</h3>${espaceCard(m,canM(m),`data-mission="${esc(m.UID)}"`)}${docsTable(docsDe(m).filter(d=>d.Type!=='Espace documentaire'),d=>canMG(m)||d.AjouteParUID===state.me.uid,false)}</section>
   ${liens.length?`<section class="panel"><h3>Liens</h3><ul>${liens.map(l=>l.MissionSourceUID===m.UID?`<li>${esc(l.Type)} → ${esc(nom(l.MissionCibleUID))}</li>`:`<li>${esc(nom(l.MissionSourceUID))} → ${esc(l.Type)} (cette mission)</li>`).join('')}</ul></section>`:''}
   ${jal.length?`<section class="panel"><h3>Jalons</h3><ul>${jal.map(j=>`<li>${esc(j.Titre)} · ${dFr(j.Echeance)} · ${esc(j.Etat||'')}</li>`).join('')}</ul></section>`:''}
   ${part.length?`<section class="panel"><h3>Partenaires</h3><ul>${part.map(x=>`<li>${esc(personne(x.PersonneUID))}</li>`).join('')}</ul></section>`:''}

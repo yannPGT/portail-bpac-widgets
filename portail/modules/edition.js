@@ -164,18 +164,37 @@
 
 
  /* ---------- Documents et liens (références vers les sources ; aucun fichier n'est stocké dans Grist) ---------- */
- const SOURCES=['Réseau interne','Resana','Fichier partagé','Site web','Autre'],TYPES_DOC=['Espace documentaire','Document','Compte rendu','Note','Support de réunion','Autre'];
+ const SOURCES=['Réseau interne','Resana','Fichier partagé','Site web','Dépôt Grist','Autre'],MAX_FICHIER=10*1024*1024,TYPES_DOC=['Espace documentaire','Document','Compte rendu','Note','Support de réunion','Autre'];
  const urlOk=u=>/^https?:\/\/\S+$/i.test(u)||/^file:\/\/\S+$/i.test(u)||/^\\\\[^\\\s]+\\\S+/.test(u);
  function docForm(missionUid,projetUid,defType='Document'){
   const cible=missionUid?(S.pm.Missions.find(m=>m.UID===missionUid)||{}).Intitule:(S.pm.Projets.find(p=>p.UID===projetUid)||{}).Titre;
-  dlg('Ajouter un document ou un lien',`<p>Rattaché à : <strong>${esc(cible||'')}</strong></p>${field('Titre *',text('Titre','',true))}${field('Adresse ou chemin *',text('Url','',true),'https://… (Resana, site) ou chemin réseau \\\\serveur\\dossier\\fichier. Le fichier lui-même n’est pas stocké dans le portail.')}
-   <div class="ed-grid">${field('Source',sel('Source',SOURCES,'Resana'))}${field('Type',sel('Type',TYPES_DOC,defType),defType==='Espace documentaire'?'':'Choisissez « Espace documentaire » pour le dossier où se déposent tous les documents.')}</div>${field('Description',area('Description',''))}`);
+  dlg('Ajouter un document ou un lien',`<p>Rattaché à : <strong>${esc(cible||'')}</strong></p>${field('Titre *',text('Titre','',true))}${field('Adresse ou chemin',text('Url','',false),'https://… (Resana, site) ou chemin réseau \\\\serveur\\dossier\\fichier. Le fichier lui-même n’est pas stocké dans le portail.')}
+   <div class="ed-grid">${field('Source',sel('Source',SOURCES,'Resana'))}${field('Type',sel('Type',TYPES_DOC,defType),defType==='Espace documentaire'?'':'Choisissez « Espace documentaire » pour le dossier où se déposent tous les documents.')}</div>${field('Description',area('Description',''))}${defType==='Espace documentaire'?'':field('Ou déposer un fichier','<input type="file" name="FichierDepose">','Stocké dans le document Grist (10 Mo maximum). Indiquez une adresse, un fichier, ou les deux.')}`);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=n=>val(f,n);err('');
    if(!v('Titre'))return err('Le titre est obligatoire.');
-   if(!urlOk(v('Url')))return err('Adresse non reconnue : utilisez https://, file:// ou un chemin réseau \\\\serveur\\dossier.');
+   const fic=f.elements.FichierDepose&&f.elements.FichierDepose.files[0];
+   if(!v('Url')&&!fic)return err('Indiquez une adresse ou déposez un fichier.');
+   if(v('Url')&&!urlOk(v('Url')))return err('Adresse non reconnue : utilisez https://, file:// ou un chemin réseau \\\\serveur\\dossier.');
+   if(fic&&fic.size>MAX_FICHIER)return err('Fichier trop volumineux (10 Mo maximum).');
    const uid=stamp('DOC:');
-   await apply([['AddRecord','Documents',null,{UID:uid,MissionUID:missionUid||'',ProjetUID:missionUid?'':projetUid,Titre:v('Titre'),Url:v('Url'),Source:v('Source'),Type:v('Type'),Description:v('Description'),AjouteParUID:S.me.uid||'',AjouteLe:nowIso()}],
+   let fichier;if(fic){try{fichier=await deposer(fic);}catch(e){return err('Dépôt du fichier impossible : '+(e.message||e)+'. Aucune modification n’a été enregistrée.');}}
+   await apply([['AddRecord','Documents',null,{UID:uid,MissionUID:missionUid||'',ProjetUID:missionUid?'':projetUid,Titre:v('Titre'),Url:v('Url'),...(fichier?{Fichier:fichier}:{}),Source:fic&&!v('Url')?'Dépôt Grist':v('Source'),Type:v('Type'),Description:v('Description'),AjouteParUID:S.me.uid||'',AjouteLe:nowIso()}],
     journal(missionUid?'Missions':'Projets',missionUid||projetUid,0,'Document ajouté',{Titre:v('Titre'),Source:v('Source')})],'Document ajouté.');};
+ }
+
+ /* Dépôt d'un fichier dans le document Grist (pièce jointe) : API REST du document avec jeton d'accès du widget. */
+ async function deposer(file){
+  if(!live)return ['L',9999];
+  const t=await grist.docApi.getAccessToken({readOnly:false}),fd=new FormData();fd.append('upload',file,file.name);
+  const r=await fetch(`${t.baseUrl}/attachments?auth=${encodeURIComponent(t.token)}`,{method:'POST',body:fd});
+  if(!r.ok)throw new Error('HTTP '+r.status);const ids=await r.json();if(!ids.length)throw new Error('aucun identifiant reçu');
+  return ['L',...ids];
+ }
+ async function telecharger(d){
+  const ids=(Array.isArray(d.Fichier)?d.Fichier.slice(1):[]);if(!ids.length)return;
+  if(!live)return say('Simulation : téléchargement indisponible en démonstration.');
+  try{const t=await grist.docApi.getAccessToken({readOnly:true});window.open(`${t.baseUrl}/attachments/${ids[0]}/download?auth=${encodeURIComponent(t.token)}`,'_blank','noopener');}
+  catch(e){say('Téléchargement impossible : '+(e.message||e));}
  }
  async function retirerDoc(d){
   if(!confirm('Retirer « '+(d.Titre||d.Url)+' » ? Le fichier source n’est pas supprimé.'))return;
@@ -272,6 +291,7 @@
    case 'add-point':return pointForm(b.dataset.mission||'',b.dataset.projet||'');
    case 'view-point':{const n=S.pm.NotePoints.find(x=>x.id===id);return n&&voirPoint(n);}
    case 'view-note':return noteCompilee(b.dataset.mission||'',b.dataset.projet||'');
+   case 'dl-doc':{const d=S.pm.Documents.find(x=>x.id===id);return d&&telecharger(d);}
    case 'rm-doc':{const d=S.pm.Documents.find(x=>x.id===id);return d&&retirerDoc(d);}
    case 'copy-url':return navigator.clipboard&&navigator.clipboard.writeText(b.dataset.url).then(()=>say('Chemin copié.'),()=>say('Copie impossible : sélectionnez le chemin manuellement.'));
   }
