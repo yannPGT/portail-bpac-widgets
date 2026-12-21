@@ -183,6 +183,38 @@
    if(live){await grist.docApi.applyUserActions(acts);await H.loadPM();}else demoApply(acts);say('Document retiré.');render();}
   catch(e){say('Retrait refusé : '+(e.message||e));}finally{busy=false;}
  }
+
+ /* ---------- Note de suivi : mises à jour datées, puis note compilée ---------- */
+ const TYPES_NOTE=['Point d’avancement','Rendez-vous','Compte rendu','Décision','Échange'];
+ const today=()=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris'}).format(new Date());
+ const cibleDe=(mu,pu)=>mu?S.pm.Missions.find(m=>m.UID===mu):S.pm.Projets.find(p=>p.UID===pu);
+ function noteForm(missionUid,projetUid){
+  const c=cibleDe(missionUid,projetUid)||{},m=missionUid?c:null;
+  dlg('Mise à jour de la note de suivi',`<p>Rattachée à : <strong>${esc(c.Intitule||c.Titre||'')}</strong></p>
+   <div class="ed-grid">${field('Date',`<input type="date" name="DateNote" value="${today()}">`)}${field('Nature',sel('Type',TYPES_NOTE,TYPES_NOTE[0]))}</div>
+   ${field('Titre (facultatif)',text('Titre',''))}${field('Compte rendu *',area('Contenu',''),'Quelques lignes : ce qui a avancé, décidé ou reste à faire.')}
+   ${m&&H.canM(m)?field('Avancement de la mission (%)',`<input type="number" name="Avancement" min="0" max="100" step="5" value="${H.avM(m)}">`,'Mis à jour avec la note.'):''}`);
+  $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=n=>val(f,n);err('');
+   if(!v('Contenu'))return err('Le compte rendu est obligatoire.');
+   if(!v('DateNote'))return err('La date est obligatoire.');
+   const uid=stamp('NOT:'),now=nowIso(),acts=[['AddRecord','Notes',null,{UID:uid,MissionUID:missionUid||'',ProjetUID:missionUid?'':projetUid,Type:v('Type'),DateNote:dateOut(v('DateNote')),Titre:v('Titre'),Contenu:v('Contenu'),AuteurUID:S.me.uid||'',CreeLe:now,ModifieLe:now}]];
+   const diff={Type:v('Type'),DateNote:v('DateNote')};
+   if(m&&f.elements.Avancement){const av=Math.min(100,Math.max(0,Math.round(Number(v('Avancement'))||0)));
+    if(av!==H.avM(m)){const cur=await fresh('Missions',m.id);if(!cur||String(cur.Version||1)!==String(m.Version||1))return err('Mission modifiée entre-temps. Actualisez les données puis recommencez.');
+     const upd={Avancement:av,ModifieLe:now,Version:Number(m.Version||1)+1};if(av>0&&m.Statut==='À engager')upd.Statut='En cours';acts.push(['UpdateRecord','Missions',m.id,upd]);diff.Avancement=[H.avM(m),av];}}
+   acts.push(journal(missionUid?'Missions':'Projets',missionUid||projetUid,0,'Note de suivi',diff));
+   await apply(acts,'Mise à jour enregistrée.');};
+ }
+ function noteCompilee(missionUid,projetUid){
+  const c=cibleDe(missionUid,projetUid)||{};
+  const ns=(missionUid?S.pm.Notes.filter(n=>n.MissionUID===missionUid):S.pm.Notes.filter(n=>n.ProjetUID===projetUid||S.pm.Missions.some(m=>m.ProjetUID===projetUid&&m.UID===n.MissionUID))).slice().sort((a,b)=>String(isoDay(a.DateNote)).localeCompare(String(isoDay(b.DateNote)))||String(a.CreeLe||'').localeCompare(String(b.CreeLe||'')));
+  const titre='Note de suivi · '+(c.Intitule||c.Titre||'');
+  const txt=titre+'\nSituation au '+new Date().toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'long'})+'\n\n'+ns.map(n=>{const m=n.MissionUID&&S.pm.Missions.find(x=>x.UID===n.MissionUID);return `${new Date(isoDay(n.DateNote)+'T00:00:00').toLocaleDateString('fr-FR')} — ${n.Type||'Point d’avancement'}${m&&!missionUid?' ('+m.Intitule+')':''}${n.Titre?' : '+n.Titre:''}\n${n.Contenu||''}\n(${H.personne(n.AuteurUID)})`;}).join('\n\n');
+  openDialog(titre,`<article id="note-print" class="note-print"><p class="muted">Situation au ${esc(new Date().toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'long'}))} · ${ns.length} mise(s) à jour</p>${ns.map(n=>{const m=n.MissionUID&&S.pm.Missions.find(x=>x.UID===n.MissionUID);return `<section><h3>${esc(new Date(isoDay(n.DateNote)+'T00:00:00').toLocaleDateString('fr-FR'))} · ${esc(n.Type||'Point d’avancement')}${m&&!missionUid?' · '+esc(m.Intitule):''}${n.Titre?' · '+esc(n.Titre):''}</h3><p>${esc(n.Contenu||'').replace(/\n/g,'<br>')}</p><small>${esc(H.personne(n.AuteurUID))}</small></section>`;}).join('')}</article><div class="actions"><button type="button" id="note-copy">Copier le texte</button><button type="button" class="secondary" id="note-print-btn">Imprimer ou enregistrer en PDF</button></div>`);
+  $('#note-copy').onclick=()=>navigator.clipboard?navigator.clipboard.writeText(txt).then(()=>say('Note copiée.'),()=>say('Copie impossible.')):say('Copie impossible.');
+  $('#note-print-btn').onclick=()=>{document.body.classList.add('print-note');window.print();};
+  window.addEventListener('afterprint',()=>document.body.classList.remove('print-note'),{once:true});
+ }
  document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-ed]');if(!b)return;
   const id=Number(b.dataset.id),m=id&&S.pm.Missions.find(x=>x.id===id),p=id&&S.pm.Projets.find(x=>x.id===id);
@@ -195,6 +227,8 @@
    case 'rm-collab':return m&&retirerCollab(m,b.dataset.uid);
    case 'edit-projet':return p&&projetForm(p);
    case 'add-doc':return docForm(b.dataset.mission||'',b.dataset.projet||'',b.dataset.type||'Document');
+   case 'add-note':return noteForm(b.dataset.mission||'',b.dataset.projet||'');
+   case 'view-note':return noteCompilee(b.dataset.mission||'',b.dataset.projet||'');
    case 'rm-doc':{const d=S.pm.Documents.find(x=>x.id===id);return d&&retirerDoc(d);}
    case 'copy-url':return navigator.clipboard&&navigator.clipboard.writeText(b.dataset.url).then(()=>say('Chemin copié.'),()=>say('Copie impossible : sélectionnez le chemin manuellement.'));
   }

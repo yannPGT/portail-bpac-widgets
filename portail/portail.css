@@ -156,3 +156,10 @@ dialog#modal{max-width:760px;width:calc(100% - 32px);border:1px solid var(--line
 dialog#modal::backdrop{background:rgba(22,22,22,.55)}
 @media(max-width:600px){.ed-grid{grid-template-columns:1fr}}
 .espace{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--tint);border-left:4px solid var(--blue);border-radius:0 var(--radius) var(--radius) 0;padding:12px 16px;margin:0 0 14px}.espace small{display:block;color:var(--muted)}
+/* Note de suivi */
+.timeline{list-style:none;margin:0;padding:0 0 0 14px;border-left:3px solid var(--line)}
+.timeline li{position:relative;padding:0 0 16px 14px}.timeline li:before{content:"";position:absolute;left:-23px;top:6px;width:11px;height:11px;border-radius:50%;background:#fff;border:3px solid var(--blue)}
+.tl-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tl-t{font-weight:700}.timeline p{margin:4px 0 0}
+.h3-actions{display:flex;gap:8px;flex-wrap:wrap}
+.note-print section{border-top:1px solid var(--line);padding:10px 0}.note-print h3{margin:0 0 4px}
+@media print{body.print-note>*:not(dialog){display:none!important}body.print-note dialog#modal{position:static;border:0;box-shadow:none;max-width:none;width:auto}body.print-note #close,body.print-note .actions{display:none}}
