@@ -2,7 +2,7 @@
    Les droits sont portés par les règles d'accès Grist : le widget n'affiche que les lignes que Grist renvoie. */
 (function(){
  'use strict';
- const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires'];
+ const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents'];
  const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
  const state={pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
   me:{options:[],uid:'',error:'',loaded:false},
@@ -89,6 +89,15 @@
  const miniProg=a=>`<div class="mini-prog" title="${a.done} sur ${a.total} mission(s) terminée(s)"><span class="track"><span class="fill" style="width:${a.pct}%"></span></span><b>${a.pct}&nbsp;%</b></div>`;
  const avM=m=>typeof m.AvancementEffectif==='number'?m.AvancementEffectif:(m.Statut==='Terminée'?100:Math.min(100,Math.max(0,Number(m.Avancement)||0)));
  const miniM=m=>{const n=avM(m);return `<div class="mini-prog"><span class="track"><span class="fill" style="width:${n}%"></span></span><b>${n}&nbsp;%</b></div>`;};
+ const SOURCES_LIEN=['Réseau interne','Resana','Fichier partagé','Site web','Autre'];
+ const isWeb=u=>/^https?:\/\//i.test(u||'');
+ const docsDe=o=>state.pm.Documents.filter(d=>o.Statut!==undefined&&o.ProjetUID!==undefined&&o.Intitule!==undefined?d.MissionUID===o.UID:(d.ProjetUID===o.UID&&!d.MissionUID)).sort((a,b)=>String(b.AjouteLe||'').localeCompare(String(a.AjouteLe||'')));
+ const docsProjet=p=>state.pm.Documents.filter(d=>d.ProjetUID===p.UID||missionsDe(p).some(m=>m.UID===d.MissionUID)).sort((a,b)=>String(b.AjouteLe||'').localeCompare(String(a.AjouteLe||'')));
+ const docLink=d=>isWeb(d.Url)?`<a href="${esc(d.Url)}" target="_blank" rel="noopener noreferrer">${esc(d.Titre||d.Url)}</a>`:`<span>${esc(d.Titre||d.Url)}</span> <button type="button" class="linklike" data-ed="copy-url" data-url="${esc(d.Url)}">Copier le chemin</button>`;
+ function docsTable(ds,canDel,withCible){
+  if(!ds.length)return '<p class="empty">Aucun document ni lien.</p>';
+  return `<div class="tablewrap"><table><thead><tr><th>Document</th><th>Type</th><th>Source</th>${withCible?'<th>Rattaché à</th>':''}<th>Ajouté</th><th></th></tr></thead><tbody>${ds.map(d=>{const m=d.MissionUID&&byUid('Missions',d.MissionUID);return `<tr><td>${docLink(d)}${d.Description?`<br><small>${esc(d.Description)}</small>`:''}</td><td>${esc(d.Type||'')}</td><td>${tag(d.Source||'Autre','tag-none')}</td>${withCible?`<td>${m?esc(m.Intitule):'Projet'}</td>`:''}<td>${dFr(String(d.AjouteLe||'').slice(0,10))}<br><small>${esc(personne(d.AjouteParUID))}</small></td><td>${canDel(d)?`<button type="button" class="linklike" data-ed="rm-doc" data-id="${d.id}">Retirer</button>`:''}</td></tr>`;}).join('')}</tbody></table></div>`;
+ }
  function missionTable(ms,withProject){
   return `<div class="tablewrap"><table><thead><tr><th>Référence</th><th>Mission</th>${withProject?'<th>Projet</th>':''}<th>État</th><th>Avancement</th><th>Échéance</th><th>Service</th><th>Responsable</th></tr></thead><tbody>${ms.map(m=>{const p=byUid('Projets',m.ProjetUID);return `<tr><td>${esc(ref(m,'M'))}</td><td><button class="linklike" data-pm-mission="${m.id}">${esc(m.Intitule)}</button></td>${withProject?`<td>${p?esc(p.Titre):'<em>Mission ponctuelle</em>'}</td>`:''}<td>${etat(m)}</td><td>${miniM(m)}</td><td>${dFr(m.EcheanceCourante)}</td><td>${esc(entite(m.EntitePiloteUID))}</td><td>${esc(personne(m.ResponsableUID))}</td></tr>`;}).join('')}</tbody></table></div>`;
  }
@@ -126,6 +135,7 @@
   <div class="fiche-meta"><div><small>Service pilote</small>${esc(entite(p.EntitePiloteUID))}</div><div><small>Responsable</small>${esc(personne(p.ResponsableUID))}</div><div><small>Superviseur</small>${esc(personne(p.SuperviseurUID||p.ResponsableUID))}</div><div><small>Valideur</small>${esc(personne(p.ValideurUID))}</div><div><small>Période</small>${dFr(p.DateDebut)} → ${toDate(p.DateFin)?dFr(p.DateFin):'sans date de fin'}</div><div><small>Priorité · visibilité</small>${esc(p.Priorite||'—')} · ${esc(p.Visibilite||'—')}</div><div><small>Avancement</small>${miniProg(a)}<small>${a.done} / ${a.total} mission(s)</small></div></div>
   <section class="panel"><h3>Contexte et objectifs</h3>${p.Contexte!==undefined&&p.Contexte!==null?`<p><strong>Contexte :</strong> ${esc(p.Contexte||'—')}</p><p><strong>Objectifs :</strong> ${esc(p.Objectifs||'—')}</p><p><strong>Attendus :</strong> ${esc(p.Attendus||'—')}</p>`:'<p class="empty">Réservés aux membres du projet.</p>'}</section>
   <section class="panel"><h3>Missions du projet <small>${ms.length} lisible(s)</small></h3>${ms.length?missionTable(ms,false):'<p class="empty">Aucune mission lisible.</p>'}</section>
+  <section class="panel"><h3>Documents et liens du projet <small>${docsProjet(p).length}</small>${canP(p)?`<button type="button" class="secondary" data-ed="add-doc" data-projet="${esc(p.UID)}">+ Ajouter un lien</button>`:''}</h3>${docsTable(docsProjet(p),d=>canPG(p)||d.AjouteParUID===state.me.uid,true)}</section>
   <section class="panel"><h3>Jalons</h3>${jal.length?'<ul>'+jal.map(j=>`<li>${esc(j.Titre)} · ${dFr(j.Echeance)} · ${esc(j.Etat||'')}</li>`).join('')+'</ul>':'<p class="empty">Aucun jalon.</p>'}</section>
   ${acc.length?`<section class="panel"><h3>Accès ajoutés</h3><ul>${acc.map(x=>`<li>${esc(x.EntiteUID?entite(x.EntiteUID):x.PersonneUID?personne(x.PersonneUID):'Invité : '+x.CourrielInvite)} · ${esc(x.Droit||'')}${x.DateFin?' · jusqu’au '+dFr(x.DateFin):''}</li>`).join('')}</ul></section>`:''}`;
  }
@@ -138,6 +148,7 @@
   <div class="fiche-meta"><div><small>Projet</small>${p?esc(ref(p,'P')+' · '+p.Titre):'<em>Mission ponctuelle (sans projet)</em>'}</div><div><small>Service pilote</small>${esc(entite(m.EntitePiloteUID))}</div><div><small>Responsable</small>${esc(personne(m.ResponsableUID))}</div><div><small>Superviseur</small>${esc(personne(supUid(m)))}</div><div><small>Valideur</small>${esc(personne(valUid(m)))}</div><div><small>Collaborateurs</small>${collabs(m).map(u=>esc(personne(u))+(canM(m)?` <button type="button" class="linklike" data-ed="rm-collab" data-id="${m.id}" data-uid="${esc(u)}" aria-label="Retirer ${esc(personne(u))}">✕</button>`:'')).join(', ')||'—'}</div><div><small>Début</small>${dFr(m.DateDebut)}</div><div><small>Échéance initiale</small>${dFr(m.EcheanceInitiale)}</div><div><small>Échéance courante</small>${dFr(m.EcheanceCourante)}</div><div><small>Avancement</small>${miniM(m)}</div><div><small>Origine</small>${esc(m.Origine||'—')}</div></div>
   ${m.Contexte||m.Attendus?`<section class="panel">${m.Contexte?`<p><strong>Contexte :</strong> ${esc(m.Contexte)}</p>`:''}${m.Attendus?`<p><strong>Attendus :</strong> ${esc(m.Attendus)}</p>`:''}</section>`:''}
   ${m.MotifAttente||m.Resultat?`<section class="panel">${m.MotifAttente?`<p><strong>Motif d’attente :</strong> ${esc(m.MotifAttente)}</p>`:''}${m.Resultat?`<p><strong>Résultat :</strong> ${esc(m.Resultat)}</p>`:''}</section>`:''}
+  <section class="panel"><h3>Documents et liens <small>${docsDe(m).length}</small>${canM(m)?`<button type="button" class="secondary" data-ed="add-doc" data-mission="${esc(m.UID)}">+ Ajouter un lien</button>`:''}</h3>${docsTable(docsDe(m),d=>canMG(m)||d.AjouteParUID===state.me.uid,false)}</section>
   ${liens.length?`<section class="panel"><h3>Liens</h3><ul>${liens.map(l=>l.MissionSourceUID===m.UID?`<li>${esc(l.Type)} → ${esc(nom(l.MissionCibleUID))}</li>`:`<li>${esc(nom(l.MissionSourceUID))} → ${esc(l.Type)} (cette mission)</li>`).join('')}</ul></section>`:''}
   ${jal.length?`<section class="panel"><h3>Jalons</h3><ul>${jal.map(j=>`<li>${esc(j.Titre)} · ${dFr(j.Echeance)} · ${esc(j.Etat||'')}</li>`).join('')}</ul></section>`:''}
   ${part.length?`<section class="panel"><h3>Partenaires</h3><ul>${part.map(x=>`<li>${esc(personne(x.PersonneUID))}</li>`).join('')}</ul></section>`:''}

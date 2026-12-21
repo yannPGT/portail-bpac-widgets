@@ -162,6 +162,27 @@
   await apply([['UpdateRecord','Projets',p.id,upd],journal('Projets',p.UID,p.id,'Modification',diff)],'Projet enregistré.');
  }
 
+
+ /* ---------- Documents et liens (références vers les sources ; aucun fichier n'est stocké dans Grist) ---------- */
+ const SOURCES=['Réseau interne','Resana','Fichier partagé','Site web','Autre'],TYPES_DOC=['Document','Compte rendu','Note','Support de réunion','Autre'];
+ const urlOk=u=>/^https?:\/\/\S+$/i.test(u)||/^file:\/\/\S+$/i.test(u)||/^\\\\[^\\\s]+\\\S+/.test(u);
+ function docForm(missionUid,projetUid){
+  const cible=missionUid?(S.pm.Missions.find(m=>m.UID===missionUid)||{}).Intitule:(S.pm.Projets.find(p=>p.UID===projetUid)||{}).Titre;
+  dlg('Ajouter un document ou un lien',`<p>Rattaché à : <strong>${esc(cible||'')}</strong></p>${field('Titre *',text('Titre','',true))}${field('Adresse ou chemin *',text('Url','',true),'https://… (Resana, site) ou chemin réseau \\\\serveur\\dossier\\fichier. Le fichier lui-même n’est pas stocké dans le portail.')}
+   <div class="ed-grid">${field('Source',sel('Source',SOURCES,'Resana'))}${field('Type',sel('Type',TYPES_DOC,'Document'))}</div>${field('Description',area('Description',''))}`);
+  $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=n=>val(f,n);err('');
+   if(!v('Titre'))return err('Le titre est obligatoire.');
+   if(!urlOk(v('Url')))return err('Adresse non reconnue : utilisez https://, file:// ou un chemin réseau \\\\serveur\\dossier.');
+   const uid=stamp('DOC:');
+   await apply([['AddRecord','Documents',null,{UID:uid,MissionUID:missionUid||'',ProjetUID:missionUid?'':projetUid,Titre:v('Titre'),Url:v('Url'),Source:v('Source'),Type:v('Type'),Description:v('Description'),AjouteParUID:S.me.uid||'',AjouteLe:nowIso()}],
+    journal(missionUid?'Missions':'Projets',missionUid||projetUid,0,'Document ajouté',{Titre:v('Titre'),Source:v('Source')})],'Document ajouté.');};
+ }
+ async function retirerDoc(d){
+  if(!confirm('Retirer « '+(d.Titre||d.Url)+' » ? Le fichier source n’est pas supprimé.'))return;
+  if(busy)return;busy=true;try{const acts=[['RemoveRecord','Documents',d.id],journal(d.MissionUID?'Missions':'Projets',d.MissionUID||d.ProjetUID,0,'Document retiré',{Titre:d.Titre})];
+   if(live){await grist.docApi.applyUserActions(acts);await H.loadPM();}else demoApply(acts);say('Document retiré.');render();}
+  catch(e){say('Retrait refusé : '+(e.message||e));}finally{busy=false;}
+ }
  document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-ed]');if(!b)return;
   const id=Number(b.dataset.id),m=id&&S.pm.Missions.find(x=>x.id===id),p=id&&S.pm.Projets.find(x=>x.id===id);
@@ -173,6 +194,9 @@
    case 'add-collab':return m&&collabForm(m);
    case 'rm-collab':return m&&retirerCollab(m,b.dataset.uid);
    case 'edit-projet':return p&&projetForm(p);
+   case 'add-doc':return docForm(b.dataset.mission||'',b.dataset.projet||'');
+   case 'rm-doc':{const d=S.pm.Documents.find(x=>x.id===id);return d&&retirerDoc(d);}
+   case 'copy-url':return navigator.clipboard&&navigator.clipboard.writeText(b.dataset.url).then(()=>say('Chemin copié.'),()=>say('Copie impossible : sélectionnez le chemin manuellement.'));
   }
  });
 })();
