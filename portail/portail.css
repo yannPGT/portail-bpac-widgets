@@ -163,3 +163,11 @@ dialog#modal::backdrop{background:rgba(22,22,22,.55)}
 .h3-actions{display:flex;gap:8px;flex-wrap:wrap}
 .note-print section{border-top:1px solid var(--line);padding:10px 0}.note-print h3{margin:0 0 4px}
 @media print{body.print-note>*:not(dialog){display:none!important}body.print-note dialog#modal{position:static;border:0;box-shadow:none;max-width:none;width:auto}body.print-note #close,body.print-note .actions{display:none}}
+
+/* Note de filage : rendu au format note DGSCGC (noir sur blanc) */
+.nsec{border-top:1px solid var(--line);padding:10px 0}.nsec h4,.plist{margin:0 0 4px}.plist{padding-left:18px}
+.note-doc{background:#fff;color:#000;font-family:Marianne,Arial,sans-serif;font-size:.95rem;line-height:1.4;padding:8px 4px;text-align:justify}
+.note-doc .nd-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.note-doc .nd-dir{margin:0;text-align:right;color:#000}
+.note-doc .nd-date{text-align:right;margin:12px 0}.note-doc .nd-titre{text-align:center;font-weight:700;margin:12px 0 2px;color:#000}.note-doc .nd-sous{text-align:center;font-weight:700;margin:0 0 12px}
+.note-doc h4{margin:12px 0 6px;font-weight:700;color:#000}.note-doc p{margin:0 0 6px}.note-doc ul{margin:0 0 6px;padding-left:0;list-style:none}.note-doc li:before{content:"– "}
+.note-doc .nd-foot{margin-top:18px;border-top:1px solid #000;padding-top:4px;font-size:.75rem}

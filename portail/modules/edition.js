@@ -184,36 +184,76 @@
   catch(e){say('Retrait refusé : '+(e.message||e));}finally{busy=false;}
  }
 
- /* ---------- Note de suivi : mises à jour datées, puis note compilée ---------- */
- const TYPES_NOTE=['Point d’avancement','Rendez-vous','Compte rendu','Décision','Échange'];
+ /* ---------- Note de filage : sections thématiques, points d'étape figés, format note DGSCGC ---------- */
  const today=()=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris'}).format(new Date());
  const cibleDe=(mu,pu)=>mu?S.pm.Missions.find(m=>m.UID===mu):S.pm.Projets.find(p=>p.UID===pu);
- function noteForm(missionUid,projetUid){
-  const c=cibleDe(missionUid,projetUid)||{},m=missionUid?c:null;
-  dlg('Mise à jour de la note de suivi',`<p>Rattachée à : <strong>${esc(c.Intitule||c.Titre||'')}</strong></p>
-   <div class="ed-grid">${field('Date',`<input type="date" name="DateNote" value="${today()}">`)}${field('Nature',sel('Type',TYPES_NOTE,TYPES_NOTE[0]))}</div>
-   ${field('Titre (facultatif)',text('Titre',''))}${field('Compte rendu *',area('Contenu',''),'Quelques lignes : ce qui a avancé, décidé ou reste à faire.')}
-   ${m&&H.canM(m)?field('Avancement de la mission (%)',`<input type="number" name="Avancement" min="0" max="100" step="5" value="${H.avM(m)}">`,'Mis à jour avec la note.'):''}`);
+ const nomCible=c=>c?(c.Intitule||c.Titre||''):'';
+ const jourFr=iso=>new Date((iso||today())+'T12:00:00').toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'long'});
+ const sectionsOf=(mu,pu)=>(S.pm.NoteSections||[]).filter(s=>mu?s.MissionUID===mu:s.ProjetUID===pu).sort((a,b)=>(Number(a.Ordre)||0)-(Number(b.Ordre)||0)||String(a.UID).localeCompare(String(b.UID)));
+ const tiret=t=>String(t||'').split('\n').map(x=>x.trim()).filter(Boolean);
+ function sectionForm(missionUid,projetUid,s){
+  const c=cibleDe(missionUid,projetUid),list=sectionsOf(missionUid,projetUid),suivant=s?s.Ordre:(Math.max(0,...list.map(x=>Number(x.Ordre)||0))+1);
+  dlg(s?'Modifier la section':'Ajouter une section',`<p>Note de : <strong>${esc(nomCible(c))}</strong></p>
+   ${field('Titre de la section *',text('Titre',s&&s.Titre,true),'Ex. : Historique et enjeux ; Échelon national ; Points ouverts.')}
+   ${field('Contenu *',area('Contenu',s&&s.Contenu).replace('rows="3"','rows="7"'),'Texte de la section, une idée par paragraphe.')}
+   ${field('Prochaines étapes',area('ProchainesEtapes',s&&s.ProchainesEtapes),'Une étape par ligne (facultatif).')}
+   ${field('Rang dans la note',`<input type="number" name="Ordre" min="1" step="1" value="${esc(suivant)}">`,'1 = première section.')}
+   ${s?'<p><button type="button" class="linklike" id="sec-del">Supprimer cette section</button></p>':''}`);
+  if(s)$('#sec-del').onclick=()=>retirerSection(s);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=n=>val(f,n);err('');
-   if(!v('Contenu'))return err('Le compte rendu est obligatoire.');
-   if(!v('DateNote'))return err('La date est obligatoire.');
-   const uid=stamp('NOT:'),now=nowIso(),acts=[['AddRecord','Notes',null,{UID:uid,MissionUID:missionUid||'',ProjetUID:missionUid?'':projetUid,Type:v('Type'),DateNote:dateOut(v('DateNote')),Titre:v('Titre'),Contenu:v('Contenu'),AuteurUID:S.me.uid||'',CreeLe:now,ModifieLe:now}]];
-   const diff={Type:v('Type'),DateNote:v('DateNote')};
-   if(m&&f.elements.Avancement){const av=Math.min(100,Math.max(0,Math.round(Number(v('Avancement'))||0)));
-    if(av!==H.avM(m)){const cur=await fresh('Missions',m.id);if(!cur||String(cur.Version||1)!==String(m.Version||1))return err('Mission modifiée entre-temps. Actualisez les données puis recommencez.');
-     const upd={Avancement:av,ModifieLe:now,Version:Number(m.Version||1)+1};if(av>0&&m.Statut==='À engager')upd.Statut='En cours';acts.push(['UpdateRecord','Missions',m.id,upd]);diff.Avancement=[H.avM(m),av];}}
-   acts.push(journal(missionUid?'Missions':'Projets',missionUid||projetUid,0,'Note de suivi',diff));
-   await apply(acts,'Mise à jour enregistrée.');};
+   if(!v('Titre'))return err('Le titre est obligatoire.');
+   if(!v('Contenu'))return err('Le contenu est obligatoire.');
+   const ordre=Math.max(1,Math.round(Number(v('Ordre'))||1)),now=nowIso(),me=S.me.uid||'';
+   if(!s){const uid=stamp('NSE:');
+    return void await apply([['AddRecord','NoteSections',null,{UID:uid,MissionUID:missionUid||'',ProjetUID:missionUid?'':projetUid,Ordre:ordre,Titre:v('Titre'),Contenu:v('Contenu'),ProchainesEtapes:v('ProchainesEtapes'),ModifieLe:now,ModifieParUID:me,Version:1}],
+     journal(missionUid?'Missions':'Projets',missionUid||projetUid,0,'Section de note ajoutée',{Titre:v('Titre')})],'Section ajoutée.');}
+   const cur=await fresh('NoteSections',s.id);if(!cur||String(cur.Version||1)!==String(s.Version||1))return err('Section modifiée entre-temps. Actualisez les données puis recommencez.');
+   const upd={},diff={};
+   ['Titre','Contenu','ProchainesEtapes'].forEach(k=>{if(v(k)!==String(s[k]||'')){upd[k]=v(k);diff[k]=[s[k]||'',v(k)];}});
+   if(ordre!==(Number(s.Ordre)||0)){upd.Ordre=ordre;diff.Ordre=[s.Ordre,ordre];}
+   if(!Object.keys(upd).length)return err('Aucune modification à enregistrer.');
+   upd.ModifieLe=now;upd.ModifieParUID=me;upd.Version=Number(s.Version||1)+1;
+   await apply([['UpdateRecord','NoteSections',s.id,upd],journal(s.MissionUID?'Missions':'Projets',s.MissionUID||s.ProjetUID,0,'Section de note modifiée',{Section:s.Titre,...diff})],'Section enregistrée.');};
  }
- function noteCompilee(missionUid,projetUid){
-  const c=cibleDe(missionUid,projetUid)||{};
-  const ns=(missionUid?S.pm.Notes.filter(n=>n.MissionUID===missionUid):S.pm.Notes.filter(n=>n.ProjetUID===projetUid||S.pm.Missions.some(m=>m.ProjetUID===projetUid&&m.UID===n.MissionUID))).slice().sort((a,b)=>String(isoDay(a.DateNote)).localeCompare(String(isoDay(b.DateNote)))||String(a.CreeLe||'').localeCompare(String(b.CreeLe||'')));
-  const titre='Note de suivi · '+(c.Intitule||c.Titre||'');
-  const txt=titre+'\nSituation au '+new Date().toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'long'})+'\n\n'+ns.map(n=>{const m=n.MissionUID&&S.pm.Missions.find(x=>x.UID===n.MissionUID);return `${new Date(isoDay(n.DateNote)+'T00:00:00').toLocaleDateString('fr-FR')} — ${n.Type||'Point d’avancement'}${m&&!missionUid?' ('+m.Intitule+')':''}${n.Titre?' : '+n.Titre:''}\n${n.Contenu||''}\n(${H.personne(n.AuteurUID)})`;}).join('\n\n');
-  openDialog(titre,`<article id="note-print" class="note-print"><p class="muted">Situation au ${esc(new Date().toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'long'}))} · ${ns.length} mise(s) à jour</p>${ns.map(n=>{const m=n.MissionUID&&S.pm.Missions.find(x=>x.UID===n.MissionUID);return `<section><h3>${esc(new Date(isoDay(n.DateNote)+'T00:00:00').toLocaleDateString('fr-FR'))} · ${esc(n.Type||'Point d’avancement')}${m&&!missionUid?' · '+esc(m.Intitule):''}${n.Titre?' · '+esc(n.Titre):''}</h3><p>${esc(n.Contenu||'').replace(/\n/g,'<br>')}</p><small>${esc(H.personne(n.AuteurUID))}</small></section>`;}).join('')}</article><div class="actions"><button type="button" id="note-copy">Copier le texte</button><button type="button" class="secondary" id="note-print-btn">Imprimer ou enregistrer en PDF</button></div>`);
-  $('#note-copy').onclick=()=>navigator.clipboard?navigator.clipboard.writeText(txt).then(()=>say('Note copiée.'),()=>say('Copie impossible.')):say('Copie impossible.');
+ async function retirerSection(s){
+  if(!confirm('Supprimer la section « '+(s.Titre||'')+' » ? Les points d’étape déjà figés ne sont pas modifiés.'))return;
+  if(busy)return;busy=true;try{const acts=[['RemoveRecord','NoteSections',s.id],journal(s.MissionUID?'Missions':'Projets',s.MissionUID||s.ProjetUID,0,'Section de note supprimée',{Titre:s.Titre})];
+   if(live){await grist.docApi.applyUserActions(acts);await H.loadPM();}else demoApply(acts);$('#modal').close();say('Section supprimée.');render();}
+  catch(e){say('Suppression refusée : '+(e.message||e));}finally{busy=false;}
+ }
+ /* Rendu au format note de la charte DGSCGC (noir sur blanc). Le même rendu sert à la note courante et aux points figés. */
+ function noteHtml(c,secs,iso,objet,titre){
+  const corps=secs.map((s,i)=>`<h4>${i+1}. ${esc(String(s.Titre||'').toLocaleUpperCase('fr-FR'))}</h4>${String(s.Contenu||'').split('\n').filter(x=>x.trim()).map(x=>`<p>${esc(x)}</p>`).join('')}${tiret(s.ProchainesEtapes).length?`<p><strong>Prochaines étapes :</strong></p><ul>${tiret(s.ProchainesEtapes).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`).join('');
+  return `<article id="note-print" class="note-doc"><div class="nd-head"><p class="fr-logo fr-logo--sm">MINISTÈRE<br>DE L’INTÉRIEUR</p><p class="nd-dir">Direction générale<br>de la Sécurité civile<br>et de la gestion des crises</p></div>
+   <p class="nd-date">Paris, le ${esc(jourFr(iso))}</p><h3 class="nd-titre">${esc(titre||'POINT D’ÉTAPE')}</h3><p class="nd-sous">${esc(nomCible(c))}</p>
+   ${objet?`<p><strong>Objet :</strong> ${esc(objet)}</p>`:''}${corps||'<p class="empty">Aucune section.</p>'}<footer class="nd-foot"><span>DGSCGC – SDPAGC – BPAC</span></footer></article>`;
+ }
+ function noteTexte(c,secs,iso,objet,titre){
+  const entete=[titre||'POINT D’ÉTAPE',nomCible(c),'Paris, le '+jourFr(iso)].concat(objet?['Objet : '+objet]:[]).join('\n');
+  return entete+'\n\n'+secs.map((s,i)=>`${i+1}. ${String(s.Titre||'').toLocaleUpperCase('fr-FR')}\n${s.Contenu||''}${tiret(s.ProchainesEtapes).length?'\nProchaines étapes :\n'+tiret(s.ProchainesEtapes).map(x=>'– '+x).join('\n'):''}`).join('\n\n');
+ }
+ function afficheNote(c,secs,iso,objet,titre,intitule){
+  openDialog(intitule,`${noteHtml(c,secs,iso,objet,titre)}<div class="actions"><button type="button" id="note-copy">Copier le texte</button><button type="button" class="secondary" id="note-print-btn">Imprimer ou enregistrer en PDF</button></div>`);
+  $('#note-copy').onclick=()=>navigator.clipboard?navigator.clipboard.writeText(noteTexte(c,secs,iso,objet,titre)).then(()=>say('Note copiée.'),()=>say('Copie impossible.')):say('Copie impossible.');
   $('#note-print-btn').onclick=()=>{document.body.classList.add('print-note');window.print();};
   window.addEventListener('afterprint',()=>document.body.classList.remove('print-note'),{once:true});
+ }
+ const noteCompilee=(mu,pu)=>afficheNote(cibleDe(mu,pu)||{},sectionsOf(mu,pu),today(),'','NOTE DE SUIVI','Note de filage · '+nomCible(cibleDe(mu,pu)));
+ function pointForm(missionUid,projetUid){
+  const c=cibleDe(missionUid,projetUid),secs=sectionsOf(missionUid,projetUid);
+  dlg('Figer un point d’étape',`<p>Note de : <strong>${esc(nomCible(c))}</strong> · ${secs.length} section(s)</p>
+   <div class="ed-grid">${field('Date du point *',`<input type="date" name="DateNote" value="${today()}">`)}${field('Objet *',text('Objet','',true),'Ex. : faire le point à date sur l’organisation de l’exercice.')}</div>
+   <p class="muted">L’état actuel des sections est enregistré tel quel et ne pourra plus être modifié. La note courante reste modifiable.</p>`);
+  $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=n=>val(f,n);err('');
+   if(!v('Objet'))return err('L’objet est obligatoire.');if(!v('DateNote'))return err('La date est obligatoire.');
+   const uid=stamp('NPT:'),snap=JSON.stringify(secs.map(s=>({Titre:s.Titre,Contenu:s.Contenu,ProchainesEtapes:s.ProchainesEtapes||''})));
+   await apply([['AddRecord','NotePoints',null,{UID:uid,MissionUID:missionUid||'',ProjetUID:missionUid?'':projetUid,DateNote:dateOut(v('DateNote')),Objet:v('Objet'),Contenu:snap,AuteurUID:S.me.uid||'',CreeLe:nowIso()}],
+    journal(missionUid?'Missions':'Projets',missionUid||projetUid,0,'Point d’étape figé',{Objet:v('Objet'),Date:v('DateNote'),Sections:secs.length})],'Point d’étape enregistré.');};
+ }
+ function voirPoint(n){
+  let secs=[];try{secs=JSON.parse(n.Contenu||'[]');}catch(e){}
+  const c=cibleDe(n.MissionUID,n.ProjetUID)||{};
+  afficheNote(c,secs,isoDay(n.DateNote),n.Objet,'POINT D’ÉTAPE','Point d’étape du '+jourFr(isoDay(n.DateNote)));
  }
  document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-ed]');if(!b)return;
@@ -227,7 +267,10 @@
    case 'rm-collab':return m&&retirerCollab(m,b.dataset.uid);
    case 'edit-projet':return p&&projetForm(p);
    case 'add-doc':return docForm(b.dataset.mission||'',b.dataset.projet||'',b.dataset.type||'Document');
-   case 'add-note':return noteForm(b.dataset.mission||'',b.dataset.projet||'');
+   case 'add-section':return sectionForm(b.dataset.mission||'',b.dataset.projet||'');
+   case 'edit-section':{const s=S.pm.NoteSections.find(x=>x.id===id);return s&&sectionForm(s.MissionUID||'',s.ProjetUID||'',s);}
+   case 'add-point':return pointForm(b.dataset.mission||'',b.dataset.projet||'');
+   case 'view-point':{const n=S.pm.NotePoints.find(x=>x.id===id);return n&&voirPoint(n);}
    case 'view-note':return noteCompilee(b.dataset.mission||'',b.dataset.projet||'');
    case 'rm-doc':{const d=S.pm.Documents.find(x=>x.id===id);return d&&retirerDoc(d);}
    case 'copy-url':return navigator.clipboard&&navigator.clipboard.writeText(b.dataset.url).then(()=>say('Chemin copié.'),()=>say('Copie impossible : sélectionnez le chemin manuellement.'));
