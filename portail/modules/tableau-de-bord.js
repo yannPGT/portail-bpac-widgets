@@ -36,7 +36,7 @@
    else if(resp&&m.Statut==='En attente interne')o={rang:3,motif:'Relance interne à assurer',cls:'tag-wait'};
    else if(resp&&m.Statut==='En attente externe')o={rang:3,motif:'Retour externe à relancer',cls:'tag-wait'};
    else if(resp&&m.Statut==='À engager')o={rang:4,motif:'À engager',cls:''};
-   else o={rang:5,motif:resp?'En cours':'Vous concourez',cls:''};
+   else o={rang:5,motif:resp?'En cours':'Votre rôle : '+H.rolesDe(m,meUid()).join(', '),cls:''};
    items.push({m,...o});
   });
   return items.sort((a,b)=>a.rang-b.rang||H.compact(a.m,b.m));
@@ -50,7 +50,7 @@
   if(!meUid())return {titre:'À traiter',html:noMe()};
   const items=aTraiter(),urg=items.filter(i=>i.rang<=4).length;
   if(!items.length)return {titre:'À traiter',html:empty('Aucune mission en cours ne vous est confiée.')};
-  return {titre:`À traiter (${items.length})`,sous:urg?urg+' en attente d’action':'rien d’urgent',html:statutsPerso(items)+`<ul class="mine">${items.map(({m,motif,cls})=>{const p=H.byUid('Projets',m.ProjetUID);return `<li class="${cls==='tag-late'?'is-late':''}"><span class="t">${openLink(m)}</span><span>${H.dFr(m.EcheanceCourante)}</span><span class="m">${H.tag(motif,cls)} ${esc(H.ref(m,'M'))}${p?' · '+esc(p.Titre):''}</span></li>`;}).join('')}</ul>`};
+  return {titre:`À traiter (${items.length})`,actions:H.canCreate()?'<button type="button" class="secondary" data-ed="new-mission">+ Nouvelle mission</button>':'',sous:urg?urg+' en attente d’action':'rien d’urgent',html:statutsPerso(items)+`<ul class="mine">${items.map(({m,motif,cls})=>{const p=H.byUid('Projets',m.ProjetUID);return `<li class="${cls==='tag-late'?'is-late':''}"><span class="t">${openLink(m)}</span><span>${H.dFr(m.EcheanceCourante)}</span><span class="m">${H.tag(motif,cls)} ${esc(H.ref(m,'M'))}${p?' · '+esc(p.Titre):''}</span></li>`;}).join('')}</ul>`};
  }
  function blocMesProjets(){
   if(!meUid())return {titre:'Mes projets',html:noMe()};
@@ -70,7 +70,7 @@
   const rows=uids.map(u=>{const open=M.filter(m=>m.EntitePiloteUID===u&&!H.closed(m));return {u,np:P.filter(p=>p.EntitePiloteUID===u).length,open:open.length,late:open.filter(H.retard).length,none:open.filter(H.sansEch).length};}).sort((a,b)=>b.late-a.late||b.open-a.open);
   return `<table class="rtable"><caption class="sr">Situation par service</caption><thead><tr><th>Service</th><th>Projets</th><th>Missions ouvertes</th><th>En retard</th><th>Sans échéance</th><th>Détail</th></tr></thead><tbody>${rows.map(x=>`<tr><td><strong>${esc(H.entite(x.u))}</strong></td><td>${x.np}</td><td>${x.open}</td><td>${x.late?H.tag(String(x.late),'tag-late'):'0'}</td><td>${x.none}</td><td><button class="linklike" data-svc="${esc(x.u)}|missions">Missions →</button> · <button class="linklike" data-svc="${esc(x.u)}|projets">Projets →</button></td></tr>`).join('')}</tbody></table><p class="resume">La liste complète des projets et des missions, avec service et responsable, est dans l’onglet Travaux.</p>`;
  }
- const panel=(cls,id,b)=>`<section class="panel ${cls}" aria-labelledby="${id}"><h3 id="${id}">${b.titre}${b.sous?` <small>${esc(b.sous)}</small>`:''}</h3>${b.html}</section>`;
+ const panel=(cls,id,b)=>`<section class="panel ${cls}" aria-labelledby="${id}"><h3 id="${id}"><span>${b.titre}${b.sous?` <small>${esc(b.sous)}</small>`:''}</span>${b.actions||''}</h3>${b.html}</section>`;
  function view(){
   if(!T.ensure())return;
   const P=S.pm.Projets,M=S.pm.Missions,open=M.filter(m=>!H.closed(m)),late=M.filter(H.retard),none=M.filter(H.sansEch),chef=H.isChef();
