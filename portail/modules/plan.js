@@ -31,6 +31,19 @@
   return false;
  }
 
+ /* Une période s'écrit « 2027-2029 », ou « 2027 » pour une seule année. */
+ const periodLabel=(d,f)=>d===f?String(d):d+'-'+f;
+ function periodYears(p){
+  const m=String(p||'').match(/(\d{4})(?:\D+(\d{4}))?/),y=m?Number(m[1]):new Date().getFullYear();
+  return [y,m?Number(m[2]||y):y+2];
+ }
+ function periodRead(f){
+  const d=Number(f.elements.Debut.value),fin=Number(f.elements.Fin.value);
+  return Number.isInteger(d)&&Number.isInteger(fin)&&d>=2000&&fin<=2100&&fin>=d?periodLabel(d,fin):'';
+ }
+ const periodFields=p=>{const [d,f]=periodYears(p),input=(n,l,v)=>`<label>${l}<input type="number" name="${n}" min="2000" max="2100" step="1" required value="${v}"></label>`;return `<div class="ed-grid">${input('Debut','Année de début *',d)}${input('Fin','Année de fin *',f)}</div>`;};
+ const PERIOD_ERR='L’année de fin ne peut pas précéder l’année de début.';
+
  /* ---------- Intégration ---------- */
  const T=()=>window.PortailTravaux,H=()=>T().helpers,S=()=>T().state,E=()=>window.PortailEdition;
  const view={periode:'',entite:BUREAU};
@@ -100,6 +113,8 @@
   if(!T().ensure())return;
   const host=$('#view'),head=`<div class="page-head"><div><h2>Plan d’action</h2><p>Lignes d’opération, conditions décisives et effets concourants, au niveau du bureau et de chaque service.</p></div></div>`;
   if(!available()){host.innerHTML=head+'<div class="notice" role="status">La table PlanActions n’existe pas encore dans le document Grist.</div>';return;}
+  const guide=window.PortailPlanGuide;
+  if(guide&&guide.active())return guide.view(host);
   const periods=[...new Set(actions().map(a=>a.Periode).filter(Boolean))].sort().reverse();
   if(!periods.includes(view.periode))view.periode=periods[0]||'';
   const all=actions(),scope=all.filter(a=>a.EntiteUID===view.entite&&a.Periode===view.periode);
@@ -107,7 +122,8 @@
   const bureau=view.entite===BUREAU,orphans=bureau?0:scope.filter(a=>a.Niveau===CD&&live_(a)&&!linkedToBureau(a,all)).length;
   const chip=u=>`<button type="button" class="chip" data-pa-entite="${esc(u)}" aria-pressed="${view.entite===u}">${esc(nom(u))}</button>`;
   host.innerHTML=head+`<div class="filters">${periods.length?`<label>Période <select id="pa-period">${periods.map(p=>`<option ${p===view.periode?'selected':''}>${esc(p)}</option>`).join('')}</select></label>`:''}<div class="chips" role="group" aria-label="Niveau"><span class="lab">Niveau</span>${[BUREAU,...services()].map(chip).join('')}</div></div>
-   ${canEdit(view.entite)?'<div class="actions create"><button type="button" data-pa="new">+ Ligne d’opération</button></div>':''}
+   ${guide?guide.help:''}
+   ${[BUREAU,...services()].some(canEdit)?`<div class="actions create"><button type="button" data-guide="start">Construire pas à pas</button>${canEdit(view.entite)?'<button type="button" class="secondary" data-pa="new">+ Ligne d’opération</button>'+(scope.length?'<button type="button" class="secondary" data-pa="periode">Modifier la période</button>':''):''}</div>`:''}
    ${orphans?`<div class="notice" role="status">${orphans} condition(s) décisive(s) de ce service restent à rattacher à un objectif du bureau.</div>`:''}
    ${roots.length?`<section class="panel"><div class="pa-head"><h3>Plan ${esc(nom(view.entite))} ${esc(view.periode)}</h3>${light(planValue(roots,all),'pa-big')}</div><div class="tablewrap"><table class="rtable pa-table"><thead><tr><th>N°</th><th>Intitulé</th><th>Responsable</th><th>Échéance</th><th>Progression</th><th>Indicateurs</th><th>Commentaires</th></tr></thead><tbody>${roots.map(rows).join('')}</tbody></table></div></section>`:'<p class="empty">Aucun élément pour ce niveau.</p>'}
    <p class="resume">Voyants : rouge sous ${SEUIL_MOYEN}&nbsp;%, orange de ${SEUIL_MOYEN} à ${SEUIL_BON-1}&nbsp;%, vert à partir de ${SEUIL_BON}&nbsp;%.</p>`;
@@ -124,21 +140,23 @@
  const bureauTargets=()=>actions().filter(a=>a.EntiteUID===BUREAU&&a.Niveau!==LO&&live_(a)).sort(byNumero).map(a=>{const p=find(a.ParentUID);return [a.UID,a.Periode+' · '+(p&&a.Niveau===EC?p.Numero+' > ':'')+label(a)];});
  function form(a,parent){
   const niveau=a?a.Niveau:parent?CHILD[parent.Niveau]:LO,ent=a?a.EntiteUID:parent?parent.EntiteUID:view.entite;
-  const x=a||{Periode:parent?parent.Periode:view.periode||(new Date().getFullYear()+'-'+(new Date().getFullYear()+2)),Numero:nextNumber(niveau,parent),ResponsableUID:''};
+  const x=a||{Periode:parent?parent.Periode:view.periode||periodLabel(...periodYears('')),Numero:nextNumber(niveau,parent),ResponsableUID:''};
   const e=E(),input=(n,v,type)=>`<input name="${n}" type="${type||'text'}" value="${esc(v??'')}">`;
   const persons=(fullData.Personnes||[]).filter(p=>C.active(p)&&p.UID).map(p=>[p.UID,[p.Prenom,p.Nom].filter(Boolean).join(' ')]);
   if(x.ResponsableUID&&!persons.some(p=>p[0]===x.ResponsableUID))persons.push([x.ResponsableUID,H().personne(x.ResponsableUID)]);
   e.dlg(a?'Modifier : '+niveau.toLowerCase():'Ajouter : '+niveau.toLowerCase(),
    `${parent?`<p>Sous : <strong>${esc(label(parent))}</strong></p>`:''}${e.field('Intitulé *',input('Titre',x.Titre))}
-    <div class="ed-grid">${e.field('Numéro',input('Numero',x.Numero))}${e.field('Période *',input('Periode',x.Periode))}
+    <div class="ed-grid">${e.field('Numéro',input('Numero',x.Numero))}
     ${niveau===EC?e.field('Responsable',`<select name="ResponsableUID"><option value="">—</option>${opt(persons,x.ResponsableUID)}</select>`)+e.field('Échéance',input('Echeance',isoDay(x.Echeance),'date'))+(fed(x)===null?e.field('Progression (%)',`<input name="Progression" type="number" min="0" max="100" step="5" value="${declared(x)??''}">`,'Valeur utilisée tant qu’aucune mission ni aucun projet n’est rattaché.'):''):''}
     ${a?e.field('Statut',`<select name="Statut">${opt([['Active','Active'],[ABANDON,ABANDON]],x.Statut||'Active')}</select>`):''}</div>
+    ${!a&&!parent?periodFields(x.Periode):''}
     ${niveau===EC?e.field('Contributeurs',input('Contributeurs',x.Contributeurs))+e.field('Indicateurs',e.area('Indicateurs',x.Indicateurs))+e.field('Commentaires',e.area('Commentaires',x.Commentaires)):''}
     ${ent!==BUREAU?e.field('Objectif du bureau (facultatif)',`<select name="RattachementUID"><option value="">À rattacher plus tard</option>${opt(bureauTargets(),x.RattachementUID)}</select>`):''}`);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=n=>e.val(f,n);e.err('');
    if(!v('Titre'))return e.err('L’intitulé est obligatoire.');
-   if(!v('Periode'))return e.err('La période est obligatoire.');
-   const fields={Titre:v('Titre'),Numero:v('Numero'),Periode:v('Periode'),Statut:a?v('Statut'):'Active'};
+   const periode=f.elements.Debut?periodRead(f):x.Periode;
+   if(!periode)return e.err(PERIOD_ERR);
+   const fields={Titre:v('Titre'),Numero:v('Numero'),Periode:periode,Statut:a?v('Statut'):'Active'};
    if(niveau===EC)Object.assign(fields,{ResponsableUID:v('ResponsableUID'),Echeance:e.dateOut(v('Echeance')),Contributeurs:v('Contributeurs'),Indicateurs:v('Indicateurs'),Commentaires:v('Commentaires')});
    if(f.elements.Progression)fields.Progression=v('Progression')===''?null:Math.min(100,Math.max(0,Number(v('Progression'))));
    if(f.elements.RattachementUID)fields.RattachementUID=v('RattachementUID');
@@ -153,6 +171,19 @@
    if(auto)return void await e.apply([['UpdateRecord',TABLE,a.id,{Commentaires:e.val(f,'Commentaires')}],e.journal(TABLE,a.UID,a.id,'Commentaire',{})],'Commentaires enregistrés.');
    if(p===''||Number(p)<0||Number(p)>100)return e.err('Indiquez une progression entre 0 et 100.');
    await e.apply([['UpdateRecord',TABLE,a.id,{Progression:Number(p),Commentaires:e.val(f,'Commentaires')}],e.journal(TABLE,a.UID,a.id,'Progression',{Progression:[declared(a),Number(p)]})],'Progression enregistrée.');};
+ }
+ /* Change la période de tout le plan affiché ; les rattachements, portés par les identifiants, sont conservés. */
+ function periodForm(){
+  const e=E(),ancienne=view.periode,ent=view.entite;
+  const rows=actions().filter(a=>a.EntiteUID===ent&&a.Periode===ancienne);
+  e.dlg('Période du plan',`<p><strong>Plan ${esc(nom(ent))} ${esc(ancienne)}</strong> : ${rows.length} élément(s) concerné(s).</p>${periodFields(ancienne)}`);
+  $('#ed-form').onsubmit=async ev=>{ev.preventDefault();e.err('');const periode=periodRead(ev.target);
+   if(!periode)return e.err(PERIOD_ERR);
+   if(periode===ancienne)return e.err('Aucun changement.');
+   if(actions().some(a=>a.EntiteUID===ent&&a.Periode===periode))return e.err('Un plan existe déjà pour ce niveau sur la période '+periode+'.');
+   view.periode=periode;
+   const ok=await e.apply([...rows.map(a=>['UpdateRecord',TABLE,a.id,{Periode:periode}]),e.journal(TABLE,rows[0].UID,rows[0].id,'Période du plan',{Periode:[ancienne,periode]})],'Période modifiée.');
+   if(!ok)view.periode=ancienne;};
  }
  function linkForm(a){
   const free=(t,can)=>linkable(t)?S().pm[t].filter(r=>r.ActionUID!==a.UID&&can(r)):[];
@@ -172,6 +203,7 @@
   if(d.paProjet){S().sel={t:'P',id:Number(d.paProjet)};tab='projets';return render();}
   if(d.paMission){S().sel={t:'M',id:Number(d.paMission)};tab='missions';return render();}
   if(d.pa==='new')return form(null,null);
+  if(d.pa==='periode')return periodForm();
   if(!a)return;
   if(d.pa==='edit')return form(a,find(a.ParentUID));
   if(d.pa==='child')return form(null,a);
@@ -187,5 +219,8 @@
  }
  const nameOf=uid=>{const a=find(uid);return a?nom(a.EntiteUID)+' · '+label(a):'';};
 
- window.PortailPlan={LO,CD,EC,mean,value,planValue,level,linkedToBureau,view:render_,available,linkable,options,nameOf};
+ const persons=()=>(fullData.Personnes||[]).filter(p=>C.active(p)&&p.UID).map(p=>[p.UID,[p.Prenom,p.Nom].filter(Boolean).join(' ')]);
+ const api={periodFields,periodRead,PERIOD_ERR,BUREAU,view,actions,nom,label,byNumero,services,canEdit,nextNumber,bureauTargets,persons,projetsDe,missionsDe};
+
+ window.PortailPlan={api,periodLabel,periodYears,LO,CD,EC,mean,value,planValue,level,linkedToBureau,view:render_,available,linkable,options,nameOf};
 })();

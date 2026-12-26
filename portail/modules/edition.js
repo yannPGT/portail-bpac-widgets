@@ -27,7 +27,7 @@
   if(busy)return false;busy=true;document.querySelectorAll('#modal button').forEach(b=>b.disabled=true);
   try{if(live){await grist.docApi.applyUserActions(actions);await H.loadPM();}else demoApply(actions);
    $('#modal').close();say((live?'':'Simulation : ')+msg);render();return true;}
-  catch(e){err('Enregistrement refusé : '+(e.message||e)+'. Aucune modification n’a été enregistrée.');return false;}
+  catch(e){const refus='Enregistrement refusé : '+(e.message||e)+'. Aucune modification n’a été enregistrée.';if($('#modal').open)err(refus);else say(refus);return false;}
   finally{busy=false;document.querySelectorAll('#modal button').forEach(b=>b.disabled=false);}
  }
  const field=(label,html,help)=>`<label>${esc(label)}${html}${help?`<small>${esc(help)}</small>`:''}</label>`;

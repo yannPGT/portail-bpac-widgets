@@ -242,3 +242,19 @@ dialog#modal::backdrop{background:rgba(22,22,22,.55)}
 .pa-table.rtable td:empty,.pa-table tr.pa-row-lo td:not([data-label]),.pa-table tr.pa-row-cd td:not([data-label]){display:none}
 .pa-table.rtable tr.pa-row-lo td:before,.pa-table.rtable tr.pa-row-cd td:before{display:none}
 }
+
+/* Plan d'action : aide et construction pas à pas */
+.pa-help{border:1px solid var(--line);border-left:4px solid #000091;padding:10px 14px;margin:0 0 16px;background:#fff}
+.pa-help summary{cursor:pointer;font-weight:700;color:#000091}
+.pa-chain li{margin-bottom:8px}
+.pa-steps{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:16px 0}
+.pa-steps button{display:flex;align-items:center;gap:6px;background:#fff;color:#000091;border:1px solid var(--line)}
+.pa-steps button[aria-current=step]{background:#000091;color:#fff}
+.pa-steps button:disabled{opacity:.5}
+.pa-block{padding:14px 16px;margin-bottom:14px}
+.pa-block h4{margin:0 0 8px}.pa-block h4 small{display:block;font-weight:400;color:var(--muted)}
+.pa-list{list-style:none;padding:0;margin:0 0 10px}
+.pa-list li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+.pa-add{max-width:720px}.pa-add label{display:block;margin-bottom:10px}.pa-add input,.pa-add select{width:100%}
+.pa-nav{justify-content:space-between;margin-top:16px}
+@media (max-width:600px){.pa-steps button span{display:none}.pa-steps button[aria-current=step] span{display:inline}}
