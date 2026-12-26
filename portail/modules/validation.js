@@ -64,7 +64,8 @@
  }
  async function record(o,decision,comment,extra,message){
   if(await stale(o))return E().err('Le circuit a évolué entre-temps. Fermez, actualisez les données puis recommencez.');
-  return E().apply([event(o,decision,comment),...extra,E().journal(table(o),o.UID,o.id,decision,{Commentaire:comment})],message);
+  const done=await E().apply([event(o,decision,comment),...extra,E().journal(table(o),o.UID,o.id,decision,{Commentaire:comment})],message);
+  if(done&&isMission(o))await window.PortailRecurrence.afterClose(o.id);
  }
 
  const FORMS={
@@ -88,7 +89,7 @@
   const c=closure(o);if(!c)return say(isMission(o)?'Clôture non autorisée pour votre profil.':'Le projet ne peut pas être clos tant que des missions restent ouvertes.');
   if(!confirm('Clôturer « '+(o.Intitule||o.Titre)+' » ?'))return;
   try{if(await stale(o))return say('Le circuit a évolué : actualisez les données.');
-   await E().write([c,E().journal(table(o),o.UID,o.id,'Clôture après validation',{})]);say('Clôture enregistrée.');render();}
+   await E().write([c,E().journal(table(o),o.UID,o.id,'Clôture après validation',{})]);say('Clôture enregistrée.');render();if(isMission(o))await window.PortailRecurrence.afterClose(o.id);}
   catch(e){say('Clôture refusée : '+(e.message||e));}
  }
 

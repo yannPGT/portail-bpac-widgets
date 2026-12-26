@@ -40,6 +40,7 @@
    const v=window.PortailValidation.pending(m);if(v)o={rang:0,...v};
    items.push({m,...o});
   });
+  S.pm.Missions.filter(m=>m.ResponsableUID===meUid()&&window.PortailRecurrence.canLaunch(m)).forEach(m=>items.push({m,rang:0,motif:'Occurrence suivante à lancer',cls:'tag-run'}));
   return items.sort((a,b)=>a.rang-b.rang||H.compact(a.m,b.m));
  }
  function statutsPerso(items){

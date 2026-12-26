@@ -49,7 +49,8 @@
    field('Contexte',area('Contexte',x.Contexte))+field('Attendus',area('Attendus',x.Attendus))+
    `<div class="ed-grid">${field('Origine',sel('Origine',ORIGINES,x.Origine))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,''))}
    ${field('Responsable *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||own),own?'Vous êtes le responsable d’une mission créée pour vous.':'')}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Par défaut : responsable du projet',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Par défaut : valideur du projet',!gest))}
-   ${field('Début',date('DateDebut',x.DateDebut))}${field('Échéance',date('EcheanceCourante',x.EcheanceCourante))}</div>`+
+   ${field('Début',date('DateDebut',x.DateDebut))}${field('Échéance',date('EcheanceCourante',x.EcheanceCourante))}
+   ${window.PortailRecurrence.available()?field('Récurrence',sel('Recurrence',Object.keys(window.PortailRecurrence.PERIODS),x.Recurrence,'Aucune'),'La clôture de chaque occurrence lance la suivante.')+field('Fin de la récurrence',date('RecurrenceFin',x.RecurrenceFin),'Vide : sans limite.'):''}</div>`+
    (edit?`<div class="ed-grid">${field('Statut',sel('Statut',T.STATUTS_MISSION,x.Statut))}${field('Avancement (%)',`<input type="number" name="Avancement" min="0" max="100" step="5" value="${H.avM(x)}">`)}</div>${field('Motif (échéance modifiée, attente, suspension ou annulation)',area('Motif',''))}${field('Résultat (si terminée)',area('Resultat',x.Resultat))}`:'')
   );
   $('#ed-form').onsubmit=ev=>{ev.preventDefault();saveMission(m,ev.target);};
@@ -62,11 +63,15 @@
   if(!resp)return err('Le responsable est obligatoire.');
   const deb=v('DateDebut'),ech=v('EcheanceCourante');
   if(deb&&ech&&ech<deb)return err('L’échéance ne peut pas précéder le début.');
+  const rec=f.elements.Recurrence?v('Recurrence'):'',recFin=f.elements.RecurrenceFin?v('RecurrenceFin'):'';
+  if(rec&&!ech)return err('Une mission récurrente doit avoir une échéance.');
+  if(rec&&recFin&&recFin<ech)return err('La fin de la récurrence ne peut pas précéder l’échéance.');
   const now=nowIso();
   if(!m){
    const uid=stamp('MIS:'),fields={UID:uid,ProjetUID:v('ProjetUID'),Intitule:v('Intitule'),ResponsableUID:resp,EntitePiloteUID:v('EntitePiloteUID'),Statut:'À engager',Priorite:v('Priorite'),Visibilite:v('Visibilite'),
     EcheanceInitiale:dateOut(ech),EcheanceCourante:dateOut(ech),MotifAttente:'',Resultat:'',CreeLe:now,ModifieLe:now,Version:1,Contexte:v('Contexte'),Attendus:v('Attendus'),Origine:v('Origine'),DateDebut:dateOut(deb),Avancement:0,
     SuperviseurUID:f.elements.SuperviseurUID.disabled?'':v('SuperviseurUID'),ValideurUID:f.elements.ValideurUID.disabled?'':v('ValideurUID')};
+   if(rec)Object.assign(fields,{Recurrence:rec,RecurrenceFin:dateOut(recFin),SerieUID:stamp('SER:'),SerieAncre:dateOut(ech)});
    if(await apply([['AddRecord','Missions',null,fields],journal('Missions',uid,0,'Création',{Intitule:fields.Intitule,ProjetUID:fields.ProjetUID,ResponsableUID:resp})],'Mission créée.')){const n=S.pm.Missions.find(x=>x.UID===uid);if(n){S.sel={t:'M',id:n.id};tab='missions';render();}}
    return;
   }
@@ -93,11 +98,17 @@
    if(statut==='Terminée'){upd.Avancement=100;diff.Avancement=[H.avM(m),100];}
   }
   set('Resultat',v('Resultat'),m.Resultat);
+  if(f.elements.Recurrence){
+   set('Recurrence',rec,m.Recurrence);
+   if(recFin!==isoDay(m.RecurrenceFin)){upd.RecurrenceFin=dateOut(recFin);diff.RecurrenceFin=[isoDay(m.RecurrenceFin),recFin];}
+   /* Nouvelle série, ou nouvelle périodicité : le calendrier repart de l'échéance courante. */
+   if(rec&&(!m.SerieUID||rec!==m.Recurrence)){upd.SerieUID=m.SerieUID||stamp('SER:');upd.SerieAncre=dateOut(ech);}
+  }
   const av=Math.min(100,Math.max(0,Math.round(Number(v('Avancement'))||0)));
   if(!('Avancement' in upd)&&av!==H.avM(m)){upd.Avancement=av;diff.Avancement=[H.avM(m),av];}
   if(!Object.keys(upd).length)return err('Aucune modification à enregistrer.');
   upd.ModifieLe=now;upd.Version=Number(m.Version||1)+1;
-  await apply([['UpdateRecord','Missions',m.id,upd],journal('Missions',m.UID,m.id,'Modification',diff)],'Mission enregistrée.');
+  if(await apply([['UpdateRecord','Missions',m.id,upd],journal('Missions',m.UID,m.id,'Modification',diff)],'Mission enregistrée.'))await window.PortailRecurrence.afterClose(m.id);
  }
  function avancementForm(m){
   dlg('Avancement de la mission',`<p><strong>${esc(m.Intitule)}</strong></p>${field('Réalisation (%)',`<input type="range" name="Avancement" min="0" max="100" step="5" value="${H.avM(m)}" oninput="this.nextElementSibling.textContent=this.value+' %'"><output>${H.avM(m)} %</output>`,'100 % ne clôt pas la mission : passez par « Modifier » pour la terminer avec son résultat.')}`);
@@ -282,7 +293,7 @@
  /* Services d'écriture partagés avec le circuit de validation (T4). */
  async function freshAll(t){return live?C.rows(await grist.docApi.fetchTable(t)):S.pm[t];}
  async function write(actions){if(live){await grist.docApi.applyUserActions(actions);await H.loadPM();}else demoApply(actions);}
- window.PortailEdition={dlg,apply,write,journal,field,area,val,err,stamp,nowIso,freshAll};
+ window.PortailEdition={dlg,apply,write,journal,field,area,val,err,stamp,nowIso,freshAll,dateOut};
  document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-ed]');if(!b)return;
   const id=Number(b.dataset.id),m=id&&S.pm.Missions.find(x=>x.id===id),p=id&&S.pm.Projets.find(x=>x.id===id);

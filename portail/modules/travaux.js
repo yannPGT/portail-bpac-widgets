@@ -26,7 +26,7 @@
  const STATUT_CLS={'En cours':'tag-run','Terminée':'tag-done','Terminé':'tag-done','Annulée':'tag','Suspendue':'tag-wait','Suspendu':'tag-wait','En attente interne':'tag-wait','En attente externe':'tag-wait'};
  const tag=(txt,cls)=>`<span class="tag ${cls||''}">${esc(txt)}</span>`;
  const statutTag=s=>tag(s,STATUT_CLS[s]||'');
- const etat=m=>statutTag(m.Statut)+(window.PortailValidation?window.PortailValidation.tag(m):'')+(retard(m)?' '+tag('En retard','tag-late'):'')+(sansEch(m)?' '+tag('Sans échéance','tag-none'):'');
+ const etat=m=>statutTag(m.Statut)+(window.PortailValidation?window.PortailValidation.tag(m):'')+(window.PortailRecurrence?window.PortailRecurrence.tag(m):'')+(retard(m)?' '+tag('En retard','tag-late'):'')+(sansEch(m)?' '+tag('Sans échéance','tag-none'):'');
 
  /* Identité : le widget ne lit pas le courriel du compte ; la ligne Habilitations renvoyée par Grist désigne la personne. */
  const listIds=l=>(Array.isArray(l)?l:[]).filter(x=>typeof x==='number');
@@ -185,6 +185,7 @@
   ${m.Contexte||m.Attendus?`<section class="panel">${m.Contexte?`<p><strong>Contexte :</strong> ${esc(m.Contexte)}</p>`:''}${m.Attendus?`<p><strong>Attendus :</strong> ${esc(m.Attendus)}</p>`:''}</section>`:''}
   ${m.MotifAttente||m.Resultat?`<section class="panel">${m.MotifAttente?`<p><strong>Motif d’attente :</strong> ${esc(m.MotifAttente)}</p>`:''}${m.Resultat?`<p><strong>Résultat :</strong> ${esc(m.Resultat)}</p>`:''}</section>`:''}
   ${window.PortailValidation.panel(m)}
+  ${window.PortailRecurrence.panel(m)}
   ${notePanel(m)}
   <section class="panel"><h3>Documents et liens <small>${docsDe(m).length}</small>${canM(m)?`<button type="button" class="secondary" data-ed="add-doc" data-mission="${esc(m.UID)}">+ Ajouter un document ou un lien</button>`:''}</h3>${espaceCard(m,canM(m),`data-mission="${esc(m.UID)}"`)}${docsTable(docsDe(m).filter(d=>d.Type!=='Espace documentaire'),d=>canMG(m)||d.AjouteParUID===state.me.uid,false)}</section>
   ${liens.length?`<section class="panel"><h3>Liens</h3><ul>${liens.map(l=>l.MissionSourceUID===m.UID?`<li>${esc(l.Type)} → ${esc(nom(l.MissionCibleUID))}</li>`:`<li>${esc(nom(l.MissionSourceUID))} → ${esc(l.Type)} (cette mission)</li>`).join('')}</ul></section>`:''}
