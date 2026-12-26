@@ -218,3 +218,11 @@ dialog#modal::backdrop{background:rgba(22,22,22,.55)}
 .g-legend i.g-sw-jalon{width:9px;height:9px;transform:rotate(45deg);background:var(--blue)}
 .g-legend i.g-sw-today{width:0;height:12px;border:0;border-left:2px dashed var(--ink);border-radius:0}
 @media(max-width:600px){.gantt{--g-label:130px}}
+
+/* Plan d'action */
+.pa-head{display:flex;justify-content:space-between;align-items:center;gap:8px 24px;flex-wrap:wrap}
+.pa-head .mini-prog{min-width:220px}
+.pa-child{margin-left:16px}
+.pa-meta{color:var(--muted);font-size:13px}
+@media(max-width:600px){.pa-child{margin-left:0}.pa-head .mini-prog{min-width:100%}}
+.pa-card{margin-bottom:12px}

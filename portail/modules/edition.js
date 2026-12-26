@@ -46,7 +46,7 @@
   dlg(edit?'Modifier la mission':'Nouvelle mission',
    field('Intitulé *',text('Intitule',x.Intitule,true))+
    field('Projet',edit?`<input value="${esc(pu?(pr?pr.Titre:pu):'Mission ponctuelle (sans projet)')}" disabled>`:sel('ProjetUID',projets,pu,'— Mission ponctuelle (sans projet) —'),edit?'Le rattachement ne change pas après création.':'Une mission rapide, hors projet, reste ponctuelle.')+
-   field('Contexte',area('Contexte',x.Contexte))+field('Attendus',area('Attendus',x.Attendus))+
+   (window.PortailPlan.linkable('Missions')?field('Action du plan',`<select name="ActionUID">${window.PortailPlan.options(x.ActionUID)}</select>`,'Objectif du bureau ou action de service que ce travail fait avancer.'):'')+field('Contexte',area('Contexte',x.Contexte))+field('Attendus',area('Attendus',x.Attendus))+
    `<div class="ed-grid">${field('Origine',sel('Origine',ORIGINES,x.Origine))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,''))}
    ${field('Responsable *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||own),own?'Vous êtes le responsable d’une mission créée pour vous.':'')}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Par défaut : responsable du projet',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Par défaut : valideur du projet',!gest))}
    ${field('Début',date('DateDebut',x.DateDebut))}${field('Échéance',date('EcheanceCourante',x.EcheanceCourante))}
@@ -71,6 +71,7 @@
    const uid=stamp('MIS:'),fields={UID:uid,ProjetUID:v('ProjetUID'),Intitule:v('Intitule'),ResponsableUID:resp,EntitePiloteUID:v('EntitePiloteUID'),Statut:'À engager',Priorite:v('Priorite'),Visibilite:v('Visibilite'),
     EcheanceInitiale:dateOut(ech),EcheanceCourante:dateOut(ech),MotifAttente:'',Resultat:'',CreeLe:now,ModifieLe:now,Version:1,Contexte:v('Contexte'),Attendus:v('Attendus'),Origine:v('Origine'),DateDebut:dateOut(deb),Avancement:0,
     SuperviseurUID:f.elements.SuperviseurUID.disabled?'':v('SuperviseurUID'),ValideurUID:f.elements.ValideurUID.disabled?'':v('ValideurUID')};
+   if(f.elements.ActionUID&&v('ActionUID'))fields.ActionUID=v('ActionUID');
    if(rec)Object.assign(fields,{Recurrence:rec,RecurrenceFin:dateOut(recFin),SerieUID:stamp('SER:'),SerieAncre:dateOut(ech)});
    if(await apply([['AddRecord','Missions',null,fields],journal('Missions',uid,0,'Création',{Intitule:fields.Intitule,ProjetUID:fields.ProjetUID,ResponsableUID:resp})],'Mission créée.')){const n=S.pm.Missions.find(x=>x.UID===uid);if(n){S.sel={t:'M',id:n.id};tab='missions';render();}}
    return;
@@ -98,6 +99,7 @@
    if(statut==='Terminée'){upd.Avancement=100;diff.Avancement=[H.avM(m),100];}
   }
   set('Resultat',v('Resultat'),m.Resultat);
+  if(f.elements.ActionUID)set('ActionUID',v('ActionUID'),m.ActionUID);
   if(f.elements.Recurrence){
    set('Recurrence',rec,m.Recurrence);
    if(recFin!==isoDay(m.RecurrenceFin)){upd.RecurrenceFin=dateOut(recFin);diff.RecurrenceFin=[isoDay(m.RecurrenceFin),recFin];}
@@ -137,7 +139,7 @@
   const x=p||{Type:'Projet annuel',Statut:'En cours',Priorite:'Normale',Visibilite:'Service',EntitePiloteUID:monService(),ResponsableUID:S.me.uid};
   const fixedResp=!edit&&!chef;
   dlg(edit?'Modifier le projet':'Nouveau projet',
-   field('Titre *',text('Titre',x.Titre,true))+field('Contexte',area('Contexte',x.Contexte))+field('Objectifs généraux',area('Objectifs',x.Objectifs))+field('Attendus (livrables et résultats)',area('Attendus',x.Attendus))+
+   field('Titre *',text('Titre',x.Titre,true))+(window.PortailPlan.linkable('Projets')?field('Action du plan',`<select name="ActionUID">${window.PortailPlan.options(x.ActionUID)}</select>`,'Objectif du bureau ou action de service que ce travail fait avancer.'):'')+field('Contexte',area('Contexte',x.Contexte))+field('Objectifs généraux',area('Objectifs',x.Objectifs))+field('Attendus (livrables et résultats)',area('Attendus',x.Attendus))+
    `<div class="ed-grid">${field('Type',sel('Type',TYPES_P,x.Type))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,''))}
    ${field('Responsable de projet *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||fixedResp))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Par défaut : responsable',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Aucun',!gest))}
    ${field('Début',date('DateDebut',x.DateDebut))}${field('Fin prévue',date('DateFin',x.DateFin),'Vide pour une activité permanente.')}</div>`+
@@ -156,6 +158,7 @@
   if(!p){
    const uid=stamp('PRJ:'),fields={UID:uid,Titre:v('Titre'),Type:v('Type'),Contexte:v('Contexte'),Objectifs:v('Objectifs'),Attendus:v('Attendus'),EntitePiloteUID:v('EntitePiloteUID'),ResponsableUID:resp,Statut:'En cours',Priorite:v('Priorite'),Visibilite:v('Visibilite'),DateDebut:dateOut(deb),DateFin:dateOut(fin),CreeLe:now,ModifieLe:now,Version:1,
     SuperviseurUID:f.elements.SuperviseurUID.disabled?'':v('SuperviseurUID'),ValideurUID:f.elements.ValideurUID.disabled?'':v('ValideurUID')};
+   if(f.elements.ActionUID&&v('ActionUID'))fields.ActionUID=v('ActionUID');
    if(await apply([['AddRecord','Projets',null,fields],journal('Projets',uid,0,'Création',{Titre:fields.Titre,ResponsableUID:resp})],'Projet créé.')){const n=S.pm.Projets.find(x=>x.UID===uid);if(n){S.sel={t:'P',id:n.id};tab='projets';render();}}
    return;
   }
@@ -163,6 +166,7 @@
   if(!cur||String(cur.Version||1)!==String(p.Version||1))return err('Ce projet a été modifié entre-temps. Fermez, actualisez les données puis recommencez.');
   const diff={},upd={},set=(k,nv,ov)=>{if(String(nv??'')!==String(ov??'')){upd[k]=nv;diff[k]=[ov??'',nv??''];}};
   ['Titre','Type','Contexte','Objectifs','Attendus','Priorite','Visibilite','EntitePiloteUID'].forEach(k=>set(k,v(k),p[k]));
+  if(f.elements.ActionUID)set('ActionUID',v('ActionUID'),p.ActionUID);
   ['ResponsableUID','SuperviseurUID','ValideurUID'].forEach(k=>{if(!f.elements[k].disabled)set(k,k==='ResponsableUID'?resp:v(k),p[k]);});
   if(deb!==isoDay(p.DateDebut)){upd.DateDebut=dateOut(deb);diff.DateDebut=[isoDay(p.DateDebut),deb];}
   if(fin!==isoDay(p.DateFin)){upd.DateFin=dateOut(fin);diff.DateFin=[isoDay(p.DateFin),fin];}

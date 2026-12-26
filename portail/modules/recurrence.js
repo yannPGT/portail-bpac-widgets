@@ -34,13 +34,13 @@
  /* La récurrence reste masquée tant que les colonnes n'existent pas dans Grist. */
  const available=()=>!live||S().pm.Missions.some(m=>'Recurrence' in m);
  const canLaunch=m=>available()&&needsNext(m,S().pm.Missions)&&(H().canM(m)||H().isChef());
- const COPIED=['ProjetUID','Intitule','ResponsableUID','EntitePiloteUID','Priorite','Visibilite','Contexte','Attendus','Origine','SuperviseurUID','ValideurUID','Recurrence','SerieUID'];
+ const COPIED=['ProjetUID','Intitule','ResponsableUID','EntitePiloteUID','Priorite','Visibilite','Contexte','Attendus','Origine','SuperviseurUID','ValideurUID','Recurrence','SerieUID','ActionUID'];
 
  async function launch(id){
   const rows=await E().freshAll('Missions'),m=rows.find(r=>r.id===id);
   if(!m||!needsNext(m,rows))return false;
   const d=nextDates(m),now=E().nowIso(),uid=E().stamp('MIS:');
-  const fields=Object.fromEntries(COPIED.map(k=>[k,m[k]??'']));
+  const fields=Object.fromEntries(COPIED.filter(k=>k!=='ActionUID'||'ActionUID' in m).map(k=>[k,m[k]??'']));
   Object.assign(fields,{UID:uid,Statut:'À engager',Avancement:0,MotifAttente:'',Resultat:'',CreeLe:now,ModifieLe:now,Version:1,
    DateDebut:E().dateOut(d.start),EcheanceInitiale:E().dateOut(d.end),EcheanceCourante:E().dateOut(d.end),
    SerieAncre:E().dateOut(isoDay(m.SerieAncre)||isoDay(m.EcheanceInitiale)),RecurrenceFin:E().dateOut(isoDay(m.RecurrenceFin))});
