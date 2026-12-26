@@ -35,7 +35,7 @@
  const area=(n,v)=>`<textarea name="${n}" rows="3">${esc(v||'')}</textarea>`;
  const sel=(n,o,c,b,dis)=>`<select name="${n}" ${dis?'disabled':''}>${options(o,c,b)}</select>`;
  const date=(n,v)=>`<input type="date" name="${n}" value="${esc(isoDay(v))}">`;
- const dlg=(title,body)=>{openDialog(title,`<form id="ed-form" class="ed-form" novalidate>${body}<p id="ed-error" class="ed-error" role="alert" tabindex="-1" hidden></p><div class="actions"><button type="submit">Enregistrer</button><button type="button" class="secondary" id="ed-cancel">Annuler</button></div></form>`);$('#ed-cancel').onclick=()=>$('#modal').close();};
+ const dlg=(title,body,extra='')=>{openDialog(title,`<form id="ed-form" class="ed-form" novalidate>${body}<p id="ed-error" class="ed-error" role="alert" tabindex="-1" hidden></p><div class="actions"><button type="submit">Enregistrer</button>${extra}<button type="button" class="secondary" id="ed-cancel">Annuler</button></div></form>`);$('#ed-cancel').onclick=()=>$('#modal').close();};
 
  /* ---------- Mission ---------- */
  function missionForm(m,projetUid){
@@ -51,11 +51,12 @@
    ${field('Responsable *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||own),own?'Vous êtes le responsable d’une mission créée pour vous.':'')}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Par défaut : responsable du projet',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Par défaut : valideur du projet',!gest))}
    ${field('Début',date('DateDebut',x.DateDebut))}${field('Échéance',date('EcheanceCourante',x.EcheanceCourante))}
    ${window.PortailRecurrence.available()?field('Récurrence',sel('Recurrence',Object.keys(window.PortailRecurrence.PERIODS),x.Recurrence,'Aucune'),'La clôture de chaque occurrence lance la suivante.')+field('Fin de la récurrence',date('RecurrenceFin',x.RecurrenceFin),'Vide : sans limite.'):''}</div>`+
-   (edit?`<div class="ed-grid">${field('Statut',sel('Statut',T.STATUTS_MISSION,x.Statut))}${field('Avancement (%)',`<input type="number" name="Avancement" min="0" max="100" step="5" value="${H.avM(x)}">`)}</div>${field('Motif (échéance modifiée, attente, suspension ou annulation)',area('Motif',''))}${field('Résultat (si terminée)',area('Resultat',x.Resultat))}`:'')
+   (edit?`<div class="ed-grid">${field('Statut',sel('Statut',T.STATUTS_MISSION,x.Statut))}${field('Avancement (%)',`<input type="number" name="Avancement" min="0" max="100" step="5" value="${H.avM(x)}">`)}</div>${field('Motif (échéance modifiée, attente, suspension ou annulation)',area('Motif',''))}${field('Résultat (si terminée)',area('Resultat',x.Resultat))}`:''),
+   edit?'':'<button type="submit" name="demarrer">Créer et démarrer</button>'
   );
-  $('#ed-form').onsubmit=ev=>{ev.preventDefault();saveMission(m,ev.target);};
+  $('#ed-form').onsubmit=ev=>{ev.preventDefault();saveMission(m,ev.target,ev.submitter&&ev.submitter.name==='demarrer');};
  }
- async function saveMission(m,f){
+ async function saveMission(m,f,demarrer){
   const v=n=>val(f,n);err('');
   if(!v('Intitule'))return err('L’intitulé est obligatoire.');
   if(!v('EntitePiloteUID'))return err('Le service pilote est obligatoire.');
@@ -68,12 +69,15 @@
   if(rec&&recFin&&recFin<ech)return err('La fin de la récurrence ne peut pas précéder l’échéance.');
   const now=nowIso();
   if(!m){
-   const uid=stamp('MIS:'),fields={UID:uid,ProjetUID:v('ProjetUID'),Intitule:v('Intitule'),ResponsableUID:resp,EntitePiloteUID:v('EntitePiloteUID'),Statut:'À engager',Priorite:v('Priorite'),Visibilite:v('Visibilite'),
-    EcheanceInitiale:dateOut(ech),EcheanceCourante:dateOut(ech),MotifAttente:'',Resultat:'',CreeLe:now,ModifieLe:now,Version:1,Contexte:v('Contexte'),Attendus:v('Attendus'),Origine:v('Origine'),DateDebut:dateOut(deb),Avancement:0,
+   const today=now.slice(0,10);
+   if(demarrer&&deb>today)return err('Le début prévu est postérieur à aujourd’hui : corrigez la date ou choisissez « Enregistrer ».');
+   const debut=deb||(demarrer&&(!ech||ech>=today)?today:'');
+   const uid=stamp('MIS:'),fields={UID:uid,ProjetUID:v('ProjetUID'),Intitule:v('Intitule'),ResponsableUID:resp,EntitePiloteUID:v('EntitePiloteUID'),Statut:demarrer?'En cours':'À engager',Priorite:v('Priorite'),Visibilite:v('Visibilite'),
+    EcheanceInitiale:dateOut(ech),EcheanceCourante:dateOut(ech),MotifAttente:'',Resultat:'',CreeLe:now,ModifieLe:now,Version:1,Contexte:v('Contexte'),Attendus:v('Attendus'),Origine:v('Origine'),DateDebut:dateOut(debut),Avancement:0,
     SuperviseurUID:f.elements.SuperviseurUID.disabled?'':v('SuperviseurUID'),ValideurUID:f.elements.ValideurUID.disabled?'':v('ValideurUID')};
    if(f.elements.ActionUID&&v('ActionUID'))fields.ActionUID=v('ActionUID');
    if(rec)Object.assign(fields,{Recurrence:rec,RecurrenceFin:dateOut(recFin),SerieUID:stamp('SER:'),SerieAncre:dateOut(ech)});
-   if(await apply([['AddRecord','Missions',null,fields],journal('Missions',uid,0,'Création',{Intitule:fields.Intitule,ProjetUID:fields.ProjetUID,ResponsableUID:resp})],'Mission créée.')){const n=S.pm.Missions.find(x=>x.UID===uid);if(n){S.sel={t:'M',id:n.id};tab='missions';render();}}
+   if(await apply([['AddRecord','Missions',null,fields],journal('Missions',uid,0,'Création',{Intitule:fields.Intitule,ProjetUID:fields.ProjetUID,ResponsableUID:resp,Statut:fields.Statut})],demarrer?'Mission créée et démarrée.':'Mission créée.')){const n=S.pm.Missions.find(x=>x.UID===uid);if(n){S.sel={t:'M',id:n.id};tab='missions';render();}}
    return;
   }
   const cur=await fresh('Missions',m.id);
