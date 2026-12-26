@@ -1,5 +1,5 @@
 /* Portail BPAC · Plan d'action à deux niveaux (bureau, service), structuré en lignes d'opération,
-   conditions décisives et effets concourants. La progression est déclarée sur l'effet concourant puis moyennée vers le haut.
+   conditions décisives et effets concourants. L'effet concourant est alimenté par ses missions et projets (à défaut, valeur déclarée), puis moyenné vers le haut.
    Un plan de service se construit seul ; son rattachement aux objectifs du bureau peut intervenir ensuite. */
 (function(){
  'use strict';
@@ -12,11 +12,14 @@
  const mean=l=>l.length?Math.round(l.reduce((a,b)=>a+b,0)/l.length):null;
  const declared=a=>a.Progression===null||a.Progression===undefined||a.Progression===''?null:Math.min(100,Math.max(0,Number(a.Progression)));
  const live_=a=>a.Statut!==ABANDON;
+ /* Avancement tiré des missions et projets : colonne formule Grist, sinon calcul du widget ; null sans travaux. */
+ const fed=a=>typeof a.ProgressionTravaux==='number'?a.ProgressionTravaux:null;
  /* Ligne d'opération et condition décisive : moyenne des éléments subordonnés, un élément non renseigné comptant pour 0.
-    Effet concourant : valeur déclarée. À défaut, un élément du bureau reprend la moyenne des contributions des services. */
+    Effet concourant : avancement des travaux, sinon valeur déclarée. À défaut, un élément du bureau reprend la moyenne des contributions des services. */
  function value(node,all){
   const children=all.filter(a=>a.ParentUID===node.UID&&live_(a));
   if(children.length)return mean(children.map(c=>value(c,all)??0));
+  if(node.Niveau===EC&&fed(node)!==null)return fed(node);
   if(node.Niveau===EC&&declared(node)!==null)return declared(node);
   return mean(all.filter(a=>a.RattachementUID===node.UID&&live_(a)).map(a=>value(a,all)??0));
  }
@@ -34,7 +37,7 @@
  const available=()=>!S().missing.has(TABLE);
  /* Le rattachement des travaux exige la colonne ActionUID ; il reste masqué tant qu'elle n'existe pas. */
  const linkable=t=>available()&&(!live||S().pm[t].some(r=>'ActionUID' in r));
- const actions=()=>S().pm.PlanActions||[];
+ const actions=()=>(S().pm.PlanActions||[]).map(a=>a.Niveau!==EC||fed(a)!==null?a:{...a,ProgressionTravaux:travauxPct(a)});
  const find=uid=>actions().find(a=>a.UID===uid);
  const nom=uid=>uid===BUREAU?'Bureau':H().entite(uid)===uid?uid.split(':').pop():H().entite(uid);
  const label=a=>(a.Numero?a.Numero+' · ':'')+a.Titre;
@@ -52,6 +55,12 @@
  const projetsDe=a=>S().pm.Projets.filter(p=>p.ActionUID===a.UID);
  const missionsDe=a=>S().pm.Missions.filter(m=>m.ActionUID===a.UID&&m.Statut!=='Annulée');
 
+ /* Une mission d'un projet déjà rattaché au même effet n'est pas comptée deux fois. */
+ function travauxPct(a){
+  const ps=projetsDe(a),uids=ps.map(p=>p.UID);
+  return mean([...ps.map(p=>H().avancement(p).pct),...missionsDe(a).filter(m=>!uids.includes(m.ProjetUID)).map(m=>H().avM(m))]);
+ }
+
  const LIGHT={none:'non renseignée',low:'faible',mid:'en progrès',high:'acquise'};
  const light=(p,cls)=>{const l=level(p);return `<span class="pa-light ${cls||''}" title="Progression ${LIGHT[l]}"><i class="pa-${l}" aria-hidden="true"></i><b>${p===null?'—':p+'&nbsp;%'}</b><span class="sr">, ${LIGHT[l]}</span></span>`;};
  const btn=(act,a,t)=>`<button type="button" class="linklike" data-pa="${act}" data-id="${a.id}">${t}</button>`;
@@ -63,14 +72,18 @@
   }else if(a.RattachementUID){const b=find(a.RattachementUID);parts.push(`<small>↳ Objectif du bureau : ${esc(b?label(b):'non accessible')}</small>`);}
   const travaux=[...projetsDe(a).map(p=>`<button type="button" class="linklike" data-pa-projet="${p.id}">${esc(p.Titre)}</button> (${H().avancement(p).pct}&nbsp;%)`),
    ...missionsDe(a).map(m=>`<button type="button" class="linklike" data-pa-mission="${m.id}">${esc(m.Intitule)}</button> (${H().avM(m)}&nbsp;%${H().retard(m)?', en retard':''})`)];
-  if(travaux.length)parts.push(`<small>Travaux rattachés : ${travaux.join(', ')}</small>`);
+  if(travaux.length)parts.push(`<small>Missions et projets : ${travaux.join(', ')}</small>`);
   return parts.length?'<br>'+parts.join('<br>'):'';
  }
  function actionsCell(a){
   const l=[];
-  if(a.Niveau===EC&&canProgress(a))l.push(btn('progress',a,'Progression'));
+  if(a.Niveau===EC&&canProgress(a)){
+   if(linkable('Missions'))l.push(btn('mission',a,'+ Mission'));
+   if(linkable('Projets'))l.push(btn('projet',a,'+ Projet'));
+   l.push(btn('progress',a,fed(a)===null?'Progression':'Commentaires'));
+  }
   if(canEdit(a.EntiteUID)){l.push(btn('edit',a,'Modifier'));if(CHILD[a.Niveau])l.push(btn('child',a,'+ '+CHILD[a.Niveau]));}
-  if((linkable('Projets')||linkable('Missions'))&&a.Niveau!==LO)l.push(btn('link',a,'Rattacher des travaux'));
+  if((linkable('Projets')||linkable('Missions'))&&a.Niveau===EC)l.push(btn('link',a,'Rattacher l’existant'));
   return l.join(' ');
  }
  const etat=a=>(a.Statut===ABANDON?' '+H().tag('Abandonnée','tag-wait'):'')+(late(a)?' '+H().tag('En retard','tag-late'):'');
@@ -79,7 +92,7 @@
  }
  function rowEffect(a){
   const c=(t,v)=>v===''?'<td></td>':`<td data-label="${t}">${v}</td>`;
-  return `<tr>${c('N°',esc(a.Numero||''))}${c('Effet concourant',esc(a.Titre)+etat(a)+extras(a)+`<div class="pa-actions">${actionsCell(a)}</div>`)}${c('Responsable',esc(a.ResponsableUID?H().personne(a.ResponsableUID):'—')+(a.Contributeurs?`<br><small>Contributeurs : ${esc(a.Contributeurs)}</small>`:''))}${c('Échéance',H().dFr(a.Echeance))}${c('Progression',light(value(a,actions())))}${c('Indicateurs',esc(a.Indicateurs||''))}${c('Commentaires',esc(a.Commentaires||''))}</tr>`;
+  return `<tr>${c('N°',esc(a.Numero||''))}${c('Effet concourant',esc(a.Titre)+etat(a)+extras(a)+`<div class="pa-actions">${actionsCell(a)}</div>`)}${c('Responsable',esc(a.ResponsableUID?H().personne(a.ResponsableUID):'—')+(a.Contributeurs?`<br><small>Contributeurs : ${esc(a.Contributeurs)}</small>`:''))}${c('Échéance',H().dFr(a.Echeance))}${c('Progression',light(value(a,actions()))+(fed(a)===null?'':'<br><small>calculée</small>'))}${c('Indicateurs',esc(a.Indicateurs||''))}${c('Commentaires',esc(a.Commentaires||''))}</tr>`;
  }
  /* Les éléments dont le supérieur manque restent visibles à la racine. */
  function rows(a){return (a.Niveau===EC?rowEffect(a):rowGroup(a))+childrenOf(a).map(rows).join('');}
@@ -118,7 +131,7 @@
   e.dlg(a?'Modifier : '+niveau.toLowerCase():'Ajouter : '+niveau.toLowerCase(),
    `${parent?`<p>Sous : <strong>${esc(label(parent))}</strong></p>`:''}${e.field('Intitulé *',input('Titre',x.Titre))}
     <div class="ed-grid">${e.field('Numéro',input('Numero',x.Numero))}${e.field('Période *',input('Periode',x.Periode))}
-    ${niveau===EC?e.field('Responsable',`<select name="ResponsableUID"><option value="">—</option>${opt(persons,x.ResponsableUID)}</select>`)+e.field('Échéance',input('Echeance',isoDay(x.Echeance),'date'))+e.field('Progression (%)',`<input name="Progression" type="number" min="0" max="100" step="5" value="${declared(x)??''}">`):''}
+    ${niveau===EC?e.field('Responsable',`<select name="ResponsableUID"><option value="">—</option>${opt(persons,x.ResponsableUID)}</select>`)+e.field('Échéance',input('Echeance',isoDay(x.Echeance),'date'))+(fed(x)===null?e.field('Progression (%)',`<input name="Progression" type="number" min="0" max="100" step="5" value="${declared(x)??''}">`,'Valeur utilisée tant qu’aucune mission ni aucun projet n’est rattaché.'):''):''}
     ${a?e.field('Statut',`<select name="Statut">${opt([['Active','Active'],[ABANDON,ABANDON]],x.Statut||'Active')}</select>`):''}</div>
     ${niveau===EC?e.field('Contributeurs',input('Contributeurs',x.Contributeurs))+e.field('Indicateurs',e.area('Indicateurs',x.Indicateurs))+e.field('Commentaires',e.area('Commentaires',x.Commentaires)):''}
     ${ent!==BUREAU?e.field('Objectif du bureau (facultatif)',`<select name="RattachementUID"><option value="">À rattacher plus tard</option>${opt(bureauTargets(),x.RattachementUID)}</select>`):''}`);
@@ -126,16 +139,18 @@
    if(!v('Titre'))return e.err('L’intitulé est obligatoire.');
    if(!v('Periode'))return e.err('La période est obligatoire.');
    const fields={Titre:v('Titre'),Numero:v('Numero'),Periode:v('Periode'),Statut:a?v('Statut'):'Active'};
-   if(niveau===EC)Object.assign(fields,{ResponsableUID:v('ResponsableUID'),Echeance:e.dateOut(v('Echeance')),Progression:v('Progression')===''?null:Math.min(100,Math.max(0,Number(v('Progression')))),Contributeurs:v('Contributeurs'),Indicateurs:v('Indicateurs'),Commentaires:v('Commentaires')});
+   if(niveau===EC)Object.assign(fields,{ResponsableUID:v('ResponsableUID'),Echeance:e.dateOut(v('Echeance')),Contributeurs:v('Contributeurs'),Indicateurs:v('Indicateurs'),Commentaires:v('Commentaires')});
+   if(f.elements.Progression)fields.Progression=v('Progression')===''?null:Math.min(100,Math.max(0,Number(v('Progression'))));
    if(f.elements.RattachementUID)fields.RattachementUID=v('RattachementUID');
    const uid=a?a.UID:e.stamp('PA:');
    const write=a?['UpdateRecord',TABLE,a.id,fields]:['AddRecord',TABLE,null,{UID:uid,Niveau:niveau,ParentUID:parent?parent.UID:'',EntiteUID:ent,...fields}];
    if(await e.apply([write,e.journal(TABLE,uid,a?a.id:0,a?'Modification':'Création',{Titre:fields.Titre})],'Plan d’action enregistré.')){view.periode=fields.Periode;render();}};
  }
  function progressForm(a){
-  const e=E();
-  e.dlg('Progression',`<p><strong>${esc(label(a))}</strong></p>${e.field('Progression (%)',`<input name="Progression" type="number" min="0" max="100" step="5" value="${declared(a)??''}">`)}${e.field('Commentaires',e.area('Commentaires',a.Commentaires))}`);
+  const e=E(),auto=fed(a)!==null;
+  e.dlg(auto?'Commentaires':'Progression',`<p><strong>${esc(label(a))}</strong></p>${auto?`<p>Progression calculée à partir des missions et projets : <strong>${fed(a)}&nbsp;%</strong>.</p>`:e.field('Progression (%)',`<input name="Progression" type="number" min="0" max="100" step="5" value="${declared(a)??''}">`)}${e.field('Commentaires',e.area('Commentaires',a.Commentaires))}`);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,p=e.val(f,'Progression');e.err('');
+   if(auto)return void await e.apply([['UpdateRecord',TABLE,a.id,{Commentaires:e.val(f,'Commentaires')}],e.journal(TABLE,a.UID,a.id,'Commentaire',{})],'Commentaires enregistrés.');
    if(p===''||Number(p)<0||Number(p)>100)return e.err('Indiquez une progression entre 0 et 100.');
    await e.apply([['UpdateRecord',TABLE,a.id,{Progression:Number(p),Commentaires:e.val(f,'Commentaires')}],e.journal(TABLE,a.UID,a.id,'Progression',{Progression:[declared(a),Number(p)]})],'Progression enregistrée.');};
  }
@@ -162,11 +177,13 @@
   if(d.pa==='child')return form(null,a);
   if(d.pa==='progress')return progressForm(a);
   if(d.pa==='link')return linkForm(a);
+  if(d.pa==='mission')return E().missionForm(null,'',a);
+  if(d.pa==='projet')return E().projetForm(null,a);
  });
 
  /* Champ « Plan d'action » des formulaires de mission et de projet. */
  function options(current){
-  return '<option value="">Aucun</option>'+actions().filter(a=>a.Niveau!==LO&&(live_(a)||a.UID===current)).slice().sort((a,b)=>String(b.Periode).localeCompare(String(a.Periode))||nom(a.EntiteUID).localeCompare(nom(b.EntiteUID),'fr')||byNumero(a,b)).map(a=>`<option value="${esc(a.UID)}" ${a.UID===current?'selected':''}>${esc(nom(a.EntiteUID)+' · '+label(a))}</option>`).join('');
+  return '<option value="">Aucun</option>'+actions().filter(a=>a.UID===current||(a.Niveau===EC&&live_(a))).slice().sort((a,b)=>String(b.Periode).localeCompare(String(a.Periode))||nom(a.EntiteUID).localeCompare(nom(b.EntiteUID),'fr')||byNumero(a,b)).map(a=>`<option value="${esc(a.UID)}" ${a.UID===current?'selected':''}>${esc(nom(a.EntiteUID)+' · '+label(a))}</option>`).join('');
  }
  const nameOf=uid=>{const a=find(uid);return a?nom(a.EntiteUID)+' · '+label(a):'';};
 
