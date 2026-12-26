@@ -20,7 +20,7 @@
  const monService=()=>{const o=H.meOpt();if(o.perm&&o.perm.entUid)return o.perm.entUid;const p=(fullData.Personnes||[]).find(x=>x.UID===S.me.uid),e=p&&(fullData.Entites||[]).find(x=>x.id===p.Entite);return e?e.UID:'';};
  const val=(f,n)=>{const e=f.elements[n];return e?e.value.trim():'';};
  const err=(t)=>{const b=$('#ed-error');if(b){b.textContent=t;b.hidden=!t;if(t)b.focus();}return false;};
- const journal=(table,uid,id,action,diff)=>['AddRecord','Historique',null,{UID:stamp('H:'),Date:nowIso(),AuteurDeclare:H.personne(S.me.uid)||'Compte non relié',TableCible:table,Ligne:id||0,Action:action,Changements:JSON.stringify(diff),UIDCible:uid}];
+ const journal=(table,uid,id,action,diff)=>['AddRecord','Historique',null,{UID:stamp('H:'),Date:nowIso(),AuteurDeclare:H.personne(S.me.uid)||'Compte non relié',AuteurAutomatique:true,TableCible:table,Ligne:id||0,Action:action,Changements:JSON.stringify(diff),UIDCible:uid}];
  async function fresh(table,id){if(!live)return S.pm[table].find(r=>r.id===id);const rows=C.rows(await grist.docApi.fetchTable(table));return rows.find(r=>r.id===id);}
  function demoApply(actions){actions.forEach(([op,t,id,f])=>{const tbl=S.pm[t];if(!tbl)return;if(op==='AddRecord')tbl.push({id:Math.max(0,...tbl.map(r=>r.id))+1,...f});else if(op==='UpdateRecord')Object.assign(tbl.find(r=>r.id===id),f);else if(op==='RemoveRecord')tbl.splice(tbl.findIndex(r=>r.id===id),1);});}
  async function apply(actions,msg){
