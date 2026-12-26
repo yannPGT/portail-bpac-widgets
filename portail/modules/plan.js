@@ -1,131 +1,174 @@
-/* Portail BPAC · Plan d'action : objectifs du bureau, déclinés en actions de service, auxquels se rattachent projets et missions.
-   L'avancement se déduit des projets et missions rattachés et lisibles ; il n'est jamais saisi. */
+/* Portail BPAC · Plan d'action à deux niveaux (bureau, service), structuré en lignes d'opération,
+   conditions décisives et effets concourants. La progression est déclarée sur l'effet concourant puis moyennée vers le haut.
+   Un plan de service se construit seul ; son rattachement aux objectifs du bureau peut intervenir ensuite. */
 (function(){
  'use strict';
  const BUREAU='E:DGSCGC:BPAC',TABLE='PlanActions',ABANDON='Abandonnée';
+ const LO='Ligne d’opération',CD='Condition décisive',EC='Effet concourant';
+ const CHILD={[LO]:CD,[CD]:EC},PREFIX={[LO]:'LO ',[CD]:'CD '};
+ const SEUIL_MOYEN=40,SEUIL_BON=80;
 
  /* ---------- Logique pure ---------- */
  const mean=l=>l.length?Math.round(l.reduce((a,b)=>a+b,0)/l.length):null;
- /* items = avancements (0 à 100) des projets et missions rattachés directement. Une sous-action sans rien compte pour 0 dans son objectif. */
- function progress(action,actions,itemsOf){
-  const children=actions.filter(a=>a.ParentUID===action.UID&&a.Statut!==ABANDON);
-  return mean([...children.map(c=>progress(c,actions,itemsOf)??0),...itemsOf(action)]);
+ const declared=a=>a.Progression===null||a.Progression===undefined||a.Progression===''?null:Math.min(100,Math.max(0,Number(a.Progression)));
+ const live_=a=>a.Statut!==ABANDON;
+ /* Ligne d'opération et condition décisive : moyenne des éléments subordonnés, un élément non renseigné comptant pour 0.
+    Effet concourant : valeur déclarée. À défaut, un élément du bureau reprend la moyenne des contributions des services. */
+ function value(node,all){
+  const children=all.filter(a=>a.ParentUID===node.UID&&live_(a));
+  if(children.length)return mean(children.map(c=>value(c,all)??0));
+  if(node.Niveau===EC&&declared(node)!==null)return declared(node);
+  return mean(all.filter(a=>a.RattachementUID===node.UID&&live_(a)).map(a=>value(a,all)??0));
+ }
+ const planValue=(roots,all)=>mean(roots.filter(live_).map(r=>value(r,all)??0));
+ const level=p=>p===null?'none':p<SEUIL_MOYEN?'low':p<SEUIL_BON?'mid':'high';
+ /* Un élément de service est rattaché s'il l'est lui-même ou par l'un de ses supérieurs. */
+ function linkedToBureau(node,all){
+  for(let n=node,i=0;n&&i<5;n=all.find(a=>a.UID===n.ParentUID),i++)if(n.RattachementUID)return true;
+  return false;
  }
 
  /* ---------- Intégration ---------- */
  const T=()=>window.PortailTravaux,H=()=>T().helpers,S=()=>T().state,E=()=>window.PortailEdition;
- const view={annee:'',service:''};
+ const view={periode:'',entite:BUREAU};
  const available=()=>!S().missing.has(TABLE);
- /* Le rattachement exige la colonne ActionUID ; elle reste masquée tant qu'elle n'existe pas. */
+ /* Le rattachement des travaux exige la colonne ActionUID ; il reste masqué tant qu'elle n'existe pas. */
  const linkable=t=>available()&&(!live||S().pm[t].some(r=>'ActionUID' in r));
  const actions=()=>S().pm.PlanActions||[];
+ const find=uid=>actions().find(a=>a.UID===uid);
  const nom=uid=>uid===BUREAU?'Bureau':H().entite(uid)===uid?uid.split(':').pop():H().entite(uid);
- const label=a=>(a.Code?a.Code+' · ':'')+a.Titre;
+ const label=a=>(a.Numero?a.Numero+' · ':'')+a.Titre;
  const me=()=>H().meOpt();
  const isPilot=()=>['Chefferie','Coordination'].includes(me().profil);
  const myService=()=>me().perm?me().perm.entUid:'';
  /* Droits indicatifs : les règles d'accès Grist restent seules juges. */
- const canWrite=a=>isPilot()||(me().profil==="Responsable d'entité"&&a.EntiteUID!==BUREAU&&(!live||a.EntiteUID===myService()));
- const canAdd=()=>isPilot()||me().profil==="Responsable d'entité";
- const services=()=>[...new Set([...(fullData.Entites||[]).filter(e=>C.active(e)&&String(e.UID||'').startsWith(BUREAU+':')).map(e=>e.UID),...actions().map(a=>a.EntiteUID),...S().pm.Projets.map(p=>p.EntitePiloteUID),...S().pm.Missions.map(m=>m.EntitePiloteUID)].filter(u=>u&&u!==BUREAU))].sort((a,b)=>nom(a).localeCompare(nom(b),'fr'));
+ const canEdit=ent=>isPilot()||(me().profil==="Responsable d'entité"&&ent!==BUREAU&&(!live||ent===myService()));
+ const canProgress=a=>canEdit(a.EntiteUID)||(!!S().me.uid&&a.ResponsableUID===S().me.uid);
+ const services=()=>[...new Set([...(fullData.Entites||[]).filter(e=>C.active(e)&&String(e.UID||'').startsWith(BUREAU+':')).map(e=>e.UID),...actions().map(a=>a.EntiteUID),...S().pm.Projets.map(p=>p.EntitePiloteUID)].filter(u=>u&&u!==BUREAU))].sort((a,b)=>nom(a).localeCompare(nom(b),'fr'));
+ const byNumero=(a,b)=>String(a.Numero||'').localeCompare(String(b.Numero||''),'fr',{numeric:true})||a.id-b.id;
+ const childrenOf=a=>actions().filter(x=>x.ParentUID===a.UID).sort(byNumero);
+ const isoDay=v=>!v?'':typeof v==='number'?new Date(v*1000).toISOString().slice(0,10):String(v).slice(0,10);
+ const late=a=>a.Niveau===EC&&live_(a)&&!!isoDay(a.Echeance)&&isoDay(a.Echeance)<H().today().toLocaleDateString('fr-CA')&&(value(a,actions())??0)<100;
  const projetsDe=a=>S().pm.Projets.filter(p=>p.ActionUID===a.UID);
- /* Les missions d'un projet déjà rattaché à la même action ne sont pas comptées deux fois. */
- const missionsDe=a=>{const ps=new Set(projetsDe(a).map(p=>p.UID));return S().pm.Missions.filter(m=>m.ActionUID===a.UID&&m.Statut!=='Annulée'&&!ps.has(m.ProjetUID));};
- /* Les missions récurrentes (activité continue) sont listées mais n'entrent pas dans le pourcentage. */
- const itemsOf=a=>[...projetsDe(a).map(p=>H().avancement(p).pct),...missionsDe(a).filter(m=>!m.Recurrence).map(H().avM)];
- const retards=a=>missionsDe(a).filter(H().retard).length+projetsDe(a).reduce((n,p)=>n+H().missionsDe(p).filter(H().retard).length,0);
- const byCode=(a,b)=>String(a.Code||'').localeCompare(String(b.Code||''),'fr',{numeric:true});
+ const missionsDe=a=>S().pm.Missions.filter(m=>m.ActionUID===a.UID&&m.Statut!=='Annulée');
 
- const bar=(pct,titre)=>pct===null?H().tag('Rien de rattaché','tag-none'):`<div class="mini-prog"><span class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Avancement de ${esc(titre)}"><span class="fill" style="width:${pct}%"></span></span><b>${pct}&nbsp;%</b></div>`;
- function meta(a){
-  const r=retards(a);
-  const infos=[a.PiloteUID&&'Pilote : '+esc(H().personne(a.PiloteUID)),a.Echeance&&'Échéance : '+H().dFr(a.Echeance),a.Indicateur&&'Indicateur : '+esc(a.Indicateur)].filter(Boolean).join(' · ');
-  return `<p class="pa-meta">${infos} ${a.Statut===ABANDON?H().tag('Abandonnée','tag-wait'):''} ${r?H().tag(r+' mission(s) en retard','tag-late'):''}</p>${a.Description?`<p>${esc(a.Description)}</p>`:''}`;
+ const LIGHT={none:'non renseignée',low:'faible',mid:'en progrès',high:'acquise'};
+ const light=(p,cls)=>{const l=level(p);return `<span class="pa-light ${cls||''}" title="Progression ${LIGHT[l]}"><i class="pa-${l}" aria-hidden="true"></i><b>${p===null?'—':p+'&nbsp;%'}</b><span class="sr">, ${LIGHT[l]}</span></span>`;};
+ const btn=(act,a,t)=>`<button type="button" class="linklike" data-pa="${act}" data-id="${a.id}">${t}</button>`;
+ function extras(a){
+  const all=actions(),parts=[];
+  if(a.EntiteUID===BUREAU){
+   const contrib=all.filter(x=>x.RattachementUID===a.UID);
+   if(contrib.length)parts.push(`<small>Contributions des services : ${contrib.map(x=>`<button type="button" class="linklike" data-pa-entite="${esc(x.EntiteUID)}">${esc(nom(x.EntiteUID)+' · '+label(x))}</button> (${value(x,all)??0}&nbsp;%)`).join(', ')}</small>`);
+  }else if(a.RattachementUID){const b=find(a.RattachementUID);parts.push(`<small>↳ Objectif du bureau : ${esc(b?label(b):'non accessible')}</small>`);}
+  const travaux=[...projetsDe(a).map(p=>`<button type="button" class="linklike" data-pa-projet="${p.id}">${esc(p.Titre)}</button> (${H().avancement(p).pct}&nbsp;%)`),
+   ...missionsDe(a).map(m=>`<button type="button" class="linklike" data-pa-mission="${m.id}">${esc(m.Intitule)}</button> (${H().avM(m)}&nbsp;%${H().retard(m)?', en retard':''})`)];
+  if(travaux.length)parts.push(`<small>Travaux rattachés : ${travaux.join(', ')}</small>`);
+  return parts.length?'<br>'+parts.join('<br>'):'';
  }
- function linked(a){
-  const ps=projetsDe(a),ms=missionsDe(a);
-  const li=[...ps.map(p=>`<li>${H().tag('Projet','tag-run')} <button type="button" class="linklike" data-pa-projet="${p.id}">${esc(p.Titre)}</button> · ${H().avancement(p).pct} %</li>`),
-   ...ms.map(m=>`<li>${H().tag('Mission')} <button type="button" class="linklike" data-pa-mission="${m.id}">${esc(m.Intitule)}</button> · ${m.Recurrence?esc(m.Recurrence.toLowerCase())+', hors pourcentage':H().avM(m)+' %'} ${H().retard(m)?H().tag('En retard','tag-late'):''}</li>`)];
-  return li.length?`<ul class="plist">${li.join('')}</ul>`:'';
+ function actionsCell(a){
+  const l=[];
+  if(a.Niveau===EC&&canProgress(a))l.push(btn('progress',a,'Progression'));
+  if(canEdit(a.EntiteUID)){l.push(btn('edit',a,'Modifier'));if(CHILD[a.Niveau])l.push(btn('child',a,'+ '+CHILD[a.Niveau]));}
+  if((linkable('Projets')||linkable('Missions'))&&a.Niveau!==LO)l.push(btn('link',a,'Rattacher des travaux'));
+  return l.join(' ');
  }
- const buttons=a=>`<div class="actions">${canWrite(a)?`<button type="button" class="linklike" data-pa="edit" data-id="${a.id}">Modifier</button>`:''}${linkable('Projets')||linkable('Missions')?`<button type="button" class="linklike" data-pa="link" data-id="${a.id}">Rattacher un projet ou une mission</button>`:''}${!a.ParentUID&&canAdd()?`<button type="button" class="linklike" data-pa="child" data-id="${a.id}">+ Action de service</button>`:''}</div>`;
- function sousAction(a){
-  return `<article class="nsec pa-child"><div class="pa-head"><h4>${esc(label(a))} <small>${esc(nom(a.EntiteUID))}</small></h4>${bar(progress(a,actions(),itemsOf),a.Titre)}</div>${meta(a)}${linked(a)}${buttons(a)}</article>`;
+ const etat=a=>(a.Statut===ABANDON?' '+H().tag('Abandonnée','tag-wait'):'')+(late(a)?' '+H().tag('En retard','tag-late'):'');
+ function rowGroup(a){
+  return `<tr class="pa-row-${a.Niveau===LO?'lo':'cd'}"><th scope="row" colspan="4">${esc(a.Niveau)} ${esc(label(a))}${etat(a)}${extras(a)}<div class="pa-actions">${actionsCell(a)}</div></th><td data-label="Progression">${light(value(a,actions()))}</td><td colspan="2"></td></tr>`;
  }
- function objectif(o){
-  const all=actions().filter(a=>a.ParentUID===o.UID).sort(byCode),shown=view.service?all.filter(a=>a.EntiteUID===view.service):all;
-  return `<section class="panel pa-card"><div class="pa-head"><h3>${esc(label(o))}</h3>${bar(progress(o,actions(),itemsOf),o.Titre)}</div>${meta(o)}${view.service?'':linked(o)}${buttons(o)}${shown.map(sousAction).join('')}</section>`;
+ function rowEffect(a){
+  const c=(t,v)=>v===''?'<td></td>':`<td data-label="${t}">${v}</td>`;
+  return `<tr>${c('N°',esc(a.Numero||''))}${c('Effet concourant',esc(a.Titre)+etat(a)+extras(a)+`<div class="pa-actions">${actionsCell(a)}</div>`)}${c('Responsable',esc(a.ResponsableUID?H().personne(a.ResponsableUID):'—')+(a.Contributeurs?`<br><small>Contributeurs : ${esc(a.Contributeurs)}</small>`:''))}${c('Échéance',H().dFr(a.Echeance))}${c('Progression',light(value(a,actions())))}${c('Indicateurs',esc(a.Indicateurs||''))}${c('Commentaires',esc(a.Commentaires||''))}</tr>`;
  }
+ /* Les éléments dont le supérieur manque restent visibles à la racine. */
+ function rows(a){return (a.Niveau===EC?rowEffect(a):rowGroup(a))+childrenOf(a).map(rows).join('');}
  function render_(){
   if(!T().ensure())return;
-  const host=$('#view');
-  const head=`<div class="page-head"><div><h2>Plan d’action</h2><p>Objectifs du bureau, déclinés en actions par service.</p></div></div>`;
+  const host=$('#view'),head=`<div class="page-head"><div><h2>Plan d’action</h2><p>Lignes d’opération, conditions décisives et effets concourants, au niveau du bureau et de chaque service.</p></div></div>`;
   if(!available()){host.innerHTML=head+'<div class="notice" role="status">La table PlanActions n’existe pas encore dans le document Grist.</div>';return;}
-  const years=[...new Set(actions().map(a=>Number(a.Annee)).filter(Boolean))].sort((a,b)=>b-a);
-  if(!years.includes(Number(view.annee)))view.annee=years.includes(new Date().getFullYear()+1)?new Date().getFullYear()+1:(years[0]||'');
-  const ofYear=actions().filter(a=>Number(a.Annee)===Number(view.annee));
-  const objectifs=ofYear.filter(a=>!a.ParentUID&&(!view.service||ofYear.some(c=>c.ParentUID===a.UID&&c.EntiteUID===view.service))).sort(byCode);
-  const actifs=ofYear.filter(a=>!a.ParentUID&&a.Statut!==ABANDON),global_=mean(actifs.map(o=>progress(o,actions(),itemsOf)??0));
-  const chip=(v,t)=>`<button type="button" class="chip" data-pa-service="${esc(v)}" aria-pressed="${view.service===v}">${esc(t)}</button>`;
-  host.innerHTML=head+`${canAdd()&&isPilot()?'<div class="actions create"><button type="button" data-pa="new">+ Objectif du bureau</button></div>':''}
-   <div class="filters">${years.length?`<label>Année <select id="pa-year">${years.map(y=>`<option ${y===Number(view.annee)?'selected':''}>${y}</option>`).join('')}</select></label>`:''}<div class="chips" role="group" aria-label="Service">${chip('','Bureau')}${services().map(u=>chip(u,nom(u))).join('')}</div></div>
-   ${!view.service&&global_!==null?`<section class="panel pa-card pa-head"><h3>Avancement du plan ${esc(view.annee)}</h3>${bar(global_,'plan du bureau')}</section>`:''}
-   ${objectifs.length?objectifs.map(objectif).join(''):'<p class="empty">Aucune action pour ce périmètre.</p>'}
-   <p class="resume">L’avancement ne porte que sur les projets et missions que vous pouvez lire.</p>`;
-  const y=$('#pa-year');if(y)y.onchange=()=>{view.annee=Number(y.value);render();};
+  const periods=[...new Set(actions().map(a=>a.Periode).filter(Boolean))].sort().reverse();
+  if(!periods.includes(view.periode))view.periode=periods[0]||'';
+  const all=actions(),scope=all.filter(a=>a.EntiteUID===view.entite&&a.Periode===view.periode);
+  const roots=scope.filter(a=>!a.ParentUID||!scope.some(x=>x.UID===a.ParentUID)).sort(byNumero);
+  const bureau=view.entite===BUREAU,orphans=bureau?0:scope.filter(a=>a.Niveau===CD&&live_(a)&&!linkedToBureau(a,all)).length;
+  const chip=u=>`<button type="button" class="chip" data-pa-entite="${esc(u)}" aria-pressed="${view.entite===u}">${esc(nom(u))}</button>`;
+  host.innerHTML=head+`<div class="filters">${periods.length?`<label>Période <select id="pa-period">${periods.map(p=>`<option ${p===view.periode?'selected':''}>${esc(p)}</option>`).join('')}</select></label>`:''}<div class="chips" role="group" aria-label="Niveau"><span class="lab">Niveau</span>${[BUREAU,...services()].map(chip).join('')}</div></div>
+   ${canEdit(view.entite)?'<div class="actions create"><button type="button" data-pa="new">+ Ligne d’opération</button></div>':''}
+   ${orphans?`<div class="notice" role="status">${orphans} condition(s) décisive(s) de ce service restent à rattacher à un objectif du bureau.</div>`:''}
+   ${roots.length?`<section class="panel"><div class="pa-head"><h3>Plan ${esc(nom(view.entite))} ${esc(view.periode)}</h3>${light(planValue(roots,all),'pa-big')}</div><div class="tablewrap"><table class="rtable pa-table"><thead><tr><th>N°</th><th>Intitulé</th><th>Responsable</th><th>Échéance</th><th>Progression</th><th>Indicateurs</th><th>Commentaires</th></tr></thead><tbody>${roots.map(rows).join('')}</tbody></table></div></section>`:'<p class="empty">Aucun élément pour ce niveau.</p>'}
+   <p class="resume">Voyants : rouge sous ${SEUIL_MOYEN}&nbsp;%, orange de ${SEUIL_MOYEN} à ${SEUIL_BON-1}&nbsp;%, vert à partir de ${SEUIL_BON}&nbsp;%.</p>`;
+  const y=$('#pa-period');if(y)y.onchange=()=>{view.periode=y.value;render();};
  }
 
  /* ---------- Saisie ---------- */
+ const opt=(l,c)=>l.map(([v,t])=>`<option value="${esc(v)}" ${v===c?'selected':''}>${esc(t)}</option>`).join('');
+ function nextNumber(niveau,parent){
+  const siblings=actions().filter(a=>a.EntiteUID===view.entite&&a.Periode===view.periode&&a.Niveau===niveau&&(!parent||a.ParentUID===parent.UID));
+  if(niveau!==EC)return PREFIX[niveau]+(siblings.length+1);
+  return (String(parent.Numero||'').replace(/\D/g,'')||'1')+'.'+(siblings.length+1);
+ }
+ const bureauTargets=()=>actions().filter(a=>a.EntiteUID===BUREAU&&a.Niveau!==LO&&live_(a)).sort(byNumero).map(a=>{const p=find(a.ParentUID);return [a.UID,a.Periode+' · '+(p&&a.Niveau===EC?p.Numero+' > ':'')+label(a)];});
  function form(a,parent){
-  const x=a||{Annee:view.annee||new Date().getFullYear()+1,EntiteUID:parent?(view.service||myService()||''):BUREAU,ParentUID:parent?parent.UID:''};
-  const e=E(),isChild=!!x.ParentUID,opt=(l,c)=>l.map(([v,t])=>`<option value="${esc(v)}" ${v===c?'selected':''}>${esc(t)}</option>`).join('');
-  const scope=isPilot()?services():services().filter(u=>!live||u===myService());
+  const niveau=a?a.Niveau:parent?CHILD[parent.Niveau]:LO,ent=a?a.EntiteUID:parent?parent.EntiteUID:view.entite;
+  const x=a||{Periode:parent?parent.Periode:view.periode||(new Date().getFullYear()+'-'+(new Date().getFullYear()+2)),Numero:nextNumber(niveau,parent),ResponsableUID:''};
+  const e=E(),input=(n,v,type)=>`<input name="${n}" type="${type||'text'}" value="${esc(v??'')}">`;
   const persons=(fullData.Personnes||[]).filter(p=>C.active(p)&&p.UID).map(p=>[p.UID,[p.Prenom,p.Nom].filter(Boolean).join(' ')]);
-  if(x.PiloteUID&&!persons.some(p=>p[0]===x.PiloteUID))persons.push([x.PiloteUID,H().personne(x.PiloteUID)]);
-  e.dlg(a?'Modifier':isChild?'Nouvelle action de service':'Nouvel objectif du bureau',
-   `${parent?`<p>Objectif : <strong>${esc(label(parent))}</strong></p>`:''}${e.field('Intitulé *',`<input name="Titre" value="${esc(x.Titre||'')}">`)}
-    <div class="ed-grid">${e.field('Numéro',`<input name="Code" value="${esc(x.Code||'')}" placeholder="${isChild?'1.1':'1'}">`)}${e.field('Année *',`<input name="Annee" type="number" min="2020" max="2100" value="${esc(x.Annee)}">`)}
-    ${isChild?e.field('Service *',`<select name="EntiteUID"><option value="">— Choisir —</option>${opt(scope.map(u=>[u,nom(u)]),x.EntiteUID)}</select>`):''}
-    ${e.field('Pilote',`<select name="PiloteUID"><option value="">—</option>${opt(persons,x.PiloteUID)}</select>`)}${e.field('Échéance',`<input type="date" name="Echeance" value="${esc(x.Echeance?(typeof x.Echeance==='number'?new Date(x.Echeance*1000).toISOString().slice(0,10):String(x.Echeance).slice(0,10)):'')}">`)}
+  if(x.ResponsableUID&&!persons.some(p=>p[0]===x.ResponsableUID))persons.push([x.ResponsableUID,H().personne(x.ResponsableUID)]);
+  e.dlg(a?'Modifier : '+niveau.toLowerCase():'Ajouter : '+niveau.toLowerCase(),
+   `${parent?`<p>Sous : <strong>${esc(label(parent))}</strong></p>`:''}${e.field('Intitulé *',input('Titre',x.Titre))}
+    <div class="ed-grid">${e.field('Numéro',input('Numero',x.Numero))}${e.field('Période *',input('Periode',x.Periode))}
+    ${niveau===EC?e.field('Responsable',`<select name="ResponsableUID"><option value="">—</option>${opt(persons,x.ResponsableUID)}</select>`)+e.field('Échéance',input('Echeance',isoDay(x.Echeance),'date'))+e.field('Progression (%)',`<input name="Progression" type="number" min="0" max="100" step="5" value="${declared(x)??''}">`):''}
     ${a?e.field('Statut',`<select name="Statut">${opt([['Active','Active'],[ABANDON,ABANDON]],x.Statut||'Active')}</select>`):''}</div>
-    ${e.field('Indicateur de réussite',e.area('Indicateur',x.Indicateur))}${e.field('Description',e.area('Description',x.Description))}`);
+    ${niveau===EC?e.field('Contributeurs',input('Contributeurs',x.Contributeurs))+e.field('Indicateurs',e.area('Indicateurs',x.Indicateurs))+e.field('Commentaires',e.area('Commentaires',x.Commentaires)):''}
+    ${ent!==BUREAU?e.field('Objectif du bureau (facultatif)',`<select name="RattachementUID"><option value="">À rattacher plus tard</option>${opt(bureauTargets(),x.RattachementUID)}</select>`):''}`);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=n=>e.val(f,n);e.err('');
    if(!v('Titre'))return e.err('L’intitulé est obligatoire.');
-   const annee=Number(v('Annee'));if(!annee)return e.err('L’année est obligatoire.');
-   if(isChild&&!v('EntiteUID'))return e.err('Le service est obligatoire.');
-   const fields={Titre:v('Titre'),Code:v('Code'),Annee:annee,EntiteUID:isChild?v('EntiteUID'):BUREAU,ParentUID:x.ParentUID||'',PiloteUID:v('PiloteUID'),Echeance:e.dateOut(v('Echeance')),Indicateur:v('Indicateur'),Description:v('Description'),Statut:a?v('Statut'):'Active'};
+   if(!v('Periode'))return e.err('La période est obligatoire.');
+   const fields={Titre:v('Titre'),Numero:v('Numero'),Periode:v('Periode'),Statut:a?v('Statut'):'Active'};
+   if(niveau===EC)Object.assign(fields,{ResponsableUID:v('ResponsableUID'),Echeance:e.dateOut(v('Echeance')),Progression:v('Progression')===''?null:Math.min(100,Math.max(0,Number(v('Progression')))),Contributeurs:v('Contributeurs'),Indicateurs:v('Indicateurs'),Commentaires:v('Commentaires')});
+   if(f.elements.RattachementUID)fields.RattachementUID=v('RattachementUID');
    const uid=a?a.UID:e.stamp('PA:');
-   await e.apply([a?['UpdateRecord',TABLE,a.id,fields]:['AddRecord',TABLE,null,{UID:uid,...fields}],e.journal(TABLE,uid,a?a.id:0,a?'Modification':'Création',{Titre:fields.Titre})],'Plan d’action enregistré.');};
+   const write=a?['UpdateRecord',TABLE,a.id,fields]:['AddRecord',TABLE,null,{UID:uid,Niveau:niveau,ParentUID:parent?parent.UID:'',EntiteUID:ent,...fields}];
+   if(await e.apply([write,e.journal(TABLE,uid,a?a.id:0,a?'Modification':'Création',{Titre:fields.Titre})],'Plan d’action enregistré.')){view.periode=fields.Periode;render();}};
+ }
+ function progressForm(a){
+  const e=E();
+  e.dlg('Progression',`<p><strong>${esc(label(a))}</strong></p>${e.field('Progression (%)',`<input name="Progression" type="number" min="0" max="100" step="5" value="${declared(a)??''}">`)}${e.field('Commentaires',e.area('Commentaires',a.Commentaires))}`);
+  $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,p=e.val(f,'Progression');e.err('');
+   if(p===''||Number(p)<0||Number(p)>100)return e.err('Indiquez une progression entre 0 et 100.');
+   await e.apply([['UpdateRecord',TABLE,a.id,{Progression:Number(p),Commentaires:e.val(f,'Commentaires')}],e.journal(TABLE,a.UID,a.id,'Progression',{Progression:[declared(a),Number(p)]})],'Progression enregistrée.');};
  }
  function linkForm(a){
   const free=(t,can)=>linkable(t)?S().pm[t].filter(r=>r.ActionUID!==a.UID&&can(r)):[];
   const ps=free('Projets',H().canP),ms=free('Missions',H().canM).filter(m=>!H().closed(m));
-  const actuel=r=>r.ActionUID?' (actuellement : '+((actions().find(x=>x.UID===r.ActionUID)||{}).Code||'autre action')+')':'';
+  const actuel=r=>r.ActionUID?' (actuellement : '+((find(r.ActionUID)||{}).Numero||'autre élément')+')':'';
   const group=(t,l,n)=>l.length?`<optgroup label="${t}">${l.map(r=>`<option value="${t}:${r.id}">${esc(n(r)+actuel(r))}</option>`).join('')}</optgroup>`:'';
-  E().dlg('Rattacher à l’action',`<p><strong>${esc(label(a))}</strong></p>${E().field('Projet ou mission',`<select name="Cible"><option value="">— Choisir —</option>${group('Projets',ps,p=>p.Titre)}${group('Missions',ms,m=>m.Intitule)}</select>`,'Seuls les éléments que vous pouvez modifier sont proposés. Un projet ou une mission relève d’une seule action.')}`);
+  E().dlg('Rattacher des travaux',`<p><strong>${esc(label(a))}</strong></p>${E().field('Projet ou mission',`<select name="Cible"><option value="">— Choisir —</option>${group('Projets',ps,p=>p.Titre)}${group('Missions',ms,m=>m.Intitule)}</select>`,'Seuls les éléments que vous pouvez modifier sont proposés.')}`);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const [t,id]=E().val(ev.target,'Cible').split(':');if(!id)return E().err('Choisissez un projet ou une mission.');
    const r=S().pm[t].find(x=>x.id===Number(id));
    await E().apply([['UpdateRecord',t,r.id,{ActionUID:a.UID,ModifieLe:E().nowIso(),Version:Number(r.Version||1)+1}],E().journal(t,r.UID,r.id,'Rattachement au plan d’action',{Action:label(a)})],'Rattachement enregistré.');};
  }
 
  if(typeof document!=='undefined')document.addEventListener('click',ev=>{
-  const b=ev.target.closest('[data-pa],[data-pa-service],[data-pa-projet],[data-pa-mission]');if(!b)return;
+  const b=ev.target.closest('[data-pa],[data-pa-entite],[data-pa-projet],[data-pa-mission]');if(!b)return;
   const d=b.dataset,a=d.id&&actions().find(x=>x.id===Number(d.id));
-  if(d.paService!==undefined){view.service=d.paService;return render();}
+  if(d.paEntite!==undefined){view.entite=d.paEntite;return render();}
   if(d.paProjet){S().sel={t:'P',id:Number(d.paProjet)};tab='projets';return render();}
   if(d.paMission){S().sel={t:'M',id:Number(d.paMission)};tab='missions';return render();}
   if(d.pa==='new')return form(null,null);
   if(!a)return;
-  if(d.pa==='edit')return form(a,actions().find(x=>x.UID===a.ParentUID));
+  if(d.pa==='edit')return form(a,find(a.ParentUID));
   if(d.pa==='child')return form(null,a);
+  if(d.pa==='progress')return progressForm(a);
   if(d.pa==='link')return linkForm(a);
  });
 
- /* Champ « Action du plan » des formulaires de mission et de projet. */
+ /* Champ « Plan d'action » des formulaires de mission et de projet. */
  function options(current){
-  return '<option value="">Aucune</option>'+actions().filter(a=>a.Statut!==ABANDON||a.UID===current).slice().sort((a,b)=>Number(b.Annee)-Number(a.Annee)||byCode(a,b)).map(a=>`<option value="${esc(a.UID)}" ${a.UID===current?'selected':''}>${esc(a.Annee+' · '+label(a)+' ('+nom(a.EntiteUID)+')')}</option>`).join('');
+  return '<option value="">Aucun</option>'+actions().filter(a=>a.Niveau!==LO&&(live_(a)||a.UID===current)).slice().sort((a,b)=>String(b.Periode).localeCompare(String(a.Periode))||nom(a.EntiteUID).localeCompare(nom(b.EntiteUID),'fr')||byNumero(a,b)).map(a=>`<option value="${esc(a.UID)}" ${a.UID===current?'selected':''}>${esc(nom(a.EntiteUID)+' · '+label(a))}</option>`).join('');
  }
- const nameOf=uid=>{const a=actions().find(x=>x.UID===uid);return a?label(a):'';};
+ const nameOf=uid=>{const a=find(uid);return a?nom(a.EntiteUID)+' · '+label(a):'';};
 
- window.PortailPlan={mean,progress,view:render_,available,linkable,options,nameOf};
+ window.PortailPlan={LO,CD,EC,mean,value,planValue,level,linkedToBureau,view:render_,available,linkable,options,nameOf};
 })();

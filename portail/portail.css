@@ -219,10 +219,26 @@ dialog#modal::backdrop{background:rgba(22,22,22,.55)}
 .g-legend i.g-sw-today{width:0;height:12px;border:0;border-left:2px dashed var(--ink);border-radius:0}
 @media(max-width:600px){.gantt{--g-label:130px}}
 
-/* Plan d'action */
+/* Plan d'action : modèle lignes d'opération, conditions décisives, effets concourants. */
 .pa-head{display:flex;justify-content:space-between;align-items:center;gap:8px 24px;flex-wrap:wrap}
-.pa-head .mini-prog{min-width:220px}
-.pa-child{margin-left:16px}
-.pa-meta{color:var(--muted);font-size:13px}
-@media(max-width:600px){.pa-child{margin-left:0}.pa-head .mini-prog{min-width:100%}}
-.pa-card{margin-bottom:12px}
+.pa-table td,.pa-table th{vertical-align:top}
+.pa-table tr.pa-row-lo th,.pa-table tr.pa-row-lo td{background:var(--blue);color:#fff;text-align:left;white-space:normal}
+.pa-table tr.pa-row-lo .linklike,.pa-table tr.pa-row-lo small{color:#fff}
+.pa-table tr.pa-row-cd th,.pa-table tr.pa-row-cd td{background:var(--tint);color:var(--ink);text-align:left;white-space:normal}
+.pa-table tbody tr:hover td{background:var(--panel)}
+.pa-table tbody tr.pa-row-lo:hover td{background:var(--blue)}
+.pa-table small{font-weight:400}
+.pa-actions{display:flex;flex-wrap:wrap;gap:0 10px;font-weight:400;font-size:13px}
+.pa-light{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pa-light i{width:12px;height:12px;border-radius:50%;border:1px solid #fff;flex:none}
+.pa-low{background:var(--late)}.pa-mid{background:#d64d00}.pa-high{background:#18753c}.pa-none{background:#ddd}
+.pa-big{font-size:20px}
+@media(max-width:600px){
+.pa-table,.pa-table tbody{display:block;width:100%}
+.pa-table tr{display:block}
+.pa-table th,.pa-table.rtable td{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.pa-table.rtable td>*{text-align:left}
+.pa-table.rtable td:before{display:block}
+.pa-table.rtable td:empty,.pa-table tr.pa-row-lo td:not([data-label]),.pa-table tr.pa-row-cd td:not([data-label]){display:none}
+.pa-table.rtable tr.pa-row-lo td:before,.pa-table.rtable tr.pa-row-cd td:before{display:none}
+}
