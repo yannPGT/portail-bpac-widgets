@@ -171,3 +171,50 @@ dialog#modal::backdrop{background:rgba(22,22,22,.55)}
 .note-doc .nd-date{text-align:right;margin:12px 0}.note-doc .nd-titre{text-align:center;font-weight:700;margin:12px 0 2px;color:#000}.note-doc .nd-sous{text-align:center;font-weight:700;margin:0 0 12px}
 .note-doc h4{margin:12px 0 6px;font-weight:700;color:#000}.note-doc p{margin:0 0 6px}.note-doc ul{margin:0 0 6px;padding-left:0;list-style:none}.note-doc li:before{content:"– "}
 .note-doc .nd-foot{margin-top:18px;border-top:1px solid #000;padding-top:4px;font-size:.75rem}
+
+/* Gantt (T3) */
+.resume-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.seg-vue button{padding:6px 16px}
+.gantt{overflow-x:auto;--g-label:240px}
+.gantt ul{list-style:none;margin:0;padding:0}
+.g-row{display:grid;grid-template-columns:var(--g-label) minmax(var(--g-min,520px),1fr);min-width:calc(var(--g-label) + var(--g-min,520px));border-bottom:1px solid var(--line)}
+.g-label{position:sticky;left:0;z-index:3;background:#fff;padding:6px 10px 6px 0;min-width:0;line-height:1.3}
+.g-label .linklike{text-align:left}
+.g-label small{display:block;color:var(--muted);font-size:12px}
+.g-lv1 .g-label{padding-left:16px}
+.g-row.g-k-projet{background:var(--panel)}
+.g-row.g-k-projet .g-label{background:var(--panel);font-weight:700}
+.g-track{position:relative;min-height:38px}
+.g-head .g-track{min-height:30px}
+.g-month{position:absolute;top:4px;bottom:0;border-left:1px solid var(--line);padding-left:4px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.g-grid{position:absolute;top:0;bottom:0;border-left:1px solid var(--line)}
+.g-today{position:absolute;top:0;bottom:0;border-left:2px dashed var(--ink);z-index:2;pointer-events:none}
+.g-bar{position:absolute;top:10px;height:18px;border-radius:4px;border:1px solid var(--blue);background:var(--tint);overflow:hidden;z-index:1}
+.g-fill{position:absolute;top:0;bottom:0;left:0;background:#cacafb}
+.g-txt{position:relative;display:block;padding-left:6px;font-size:11px;font-weight:700;line-height:16px;white-space:nowrap}
+.g-bar.g-late{border-color:var(--late);border-width:2px;background:#fff}
+.g-bar.g-late .g-fill{background:#ffc9c9}
+.g-bar.g-wait{border:1px dashed var(--muted);background:#fff}
+.g-bar.g-wait .g-fill{background:#ddd}
+.g-bar.g-todo{border-color:var(--muted);background:#fff}
+.g-bar.g-done{background:var(--blue)}
+.g-bar.g-done .g-fill{background:var(--blue)}
+.g-bar.g-done .g-txt{color:#fff}
+.g-bar.g-k-projet{top:14px;height:10px}
+.g-bar.g-open{border-right:0;border-radius:4px 0 0 4px;-webkit-mask-image:linear-gradient(90deg,#000 70%,transparent);mask-image:linear-gradient(90deg,#000 70%,transparent)}
+.g-slip{position:absolute;top:30px;height:4px;background:repeating-linear-gradient(90deg,var(--late) 0 4px,transparent 4px 7px)}
+.g-due,.g-jalon{position:absolute;top:13px;width:12px;height:12px;margin-left:-6px;z-index:1}
+.g-due{border-radius:50%;border:3px solid var(--blue);background:#fff}
+.g-jalon{transform:rotate(45deg);background:var(--blue)}
+.g-due.g-late{border-color:var(--late)}.g-jalon.g-late{background:var(--late)}.g-due.g-done{background:var(--blue)}.g-due.g-todo,.g-due.g-wait{border-color:var(--muted)}
+.g-unplanned{position:sticky;left:var(--g-label);z-index:1;background:#fff;display:inline-block;padding:9px 8px;font-size:12px;color:var(--muted)}
+.g-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 0;font-size:12px;color:var(--ink2)}
+.g-legend i{display:inline-block;width:18px;height:10px;margin-right:5px;border-radius:2px;border:1px solid var(--blue);background:var(--tint);vertical-align:-1px}
+.g-legend i.g-late{border:2px solid var(--late);background:#fff}
+.g-legend i.g-wait{border:1px dashed var(--muted);background:#fff}
+.g-legend i.g-todo{border-color:var(--muted);background:#fff}
+.g-legend i.g-done{background:var(--blue)}
+.g-legend i.g-sw-slip{height:4px;border:0;background:repeating-linear-gradient(90deg,var(--late) 0 4px,transparent 4px 7px);vertical-align:2px}
+.g-legend i.g-sw-jalon{width:9px;height:9px;transform:rotate(45deg);background:var(--blue)}
+.g-legend i.g-sw-today{width:0;height:12px;border:0;border-left:2px dashed var(--ink);border-radius:0}
+@media(max-width:600px){.gantt{--g-label:130px}}
