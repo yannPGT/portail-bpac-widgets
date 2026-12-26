@@ -82,6 +82,10 @@
   if(deb!==isoDay(m.DateDebut)){upd.DateDebut=dateOut(deb);diff.DateDebut=[isoDay(m.DateDebut),deb];}
   const echOld=isoDay(m.EcheanceCourante);
   if(ech!==echOld){if(echOld&&!motif)return err('Un motif est obligatoire pour modifier une échéance existante.');upd.EcheanceCourante=dateOut(ech);diff.EcheanceCourante=[echOld,ech,motif];if(!isoDay(m.EcheanceInitiale)&&ech)upd.EcheanceInitiale=dateOut(ech);}
+  if(statut==='Terminée'&&m.Statut!=='Terminée'){
+   const c=window.PortailValidation.contexte({...m,ValideurUID:f.elements.ValideurUID.disabled?m.ValideurUID:v('ValideurUID'),ResponsableUID:resp});
+   if(c.needed&&c.state!=='Validée')return err('Cette mission a un valideur : soumettez-la à validation avant de la terminer.');
+  }
   if(statut!==m.Statut){
    if((ATTENTES.includes(statut)||m.Statut==='Terminée')&&!motif)return err('Un motif est obligatoire pour ce changement de statut.');
    if(statut==='Terminée'&&!v('Resultat'))return err('Le résultat est obligatoire pour terminer une mission.');
@@ -155,6 +159,7 @@
   if(st!==p.Statut){
    if(!v('Motif'))return err('Un motif est obligatoire pour changer le statut du projet.');
    if(['Terminé','Archivé'].includes(st)&&H.missionsDe(p).some(m=>!H.closed(m)))return err('Le projet ne peut pas être clos tant que des missions restent ouvertes.');
+   if(st==='Terminé'){const c=window.PortailValidation.contexte(p);if(c.needed&&c.state!=='Validée')return err('Ce projet a un valideur : soumettez-le à validation avant de le terminer.');}
    upd.Statut=st;diff.Statut=[p.Statut,st,v('Motif')];
   }
   if(!Object.keys(upd).length)return err('Aucune modification à enregistrer.');
@@ -274,6 +279,10 @@
   const c=cibleDe(n.MissionUID,n.ProjetUID)||{};
   afficheNote(c,secs,isoDay(n.DateNote),n.Objet,'POINT D’ÉTAPE','Point d’étape du '+jourFr(isoDay(n.DateNote)));
  }
+ /* Services d'écriture partagés avec le circuit de validation (T4). */
+ async function freshAll(t){return live?C.rows(await grist.docApi.fetchTable(t)):S.pm[t];}
+ async function write(actions){if(live){await grist.docApi.applyUserActions(actions);await H.loadPM();}else demoApply(actions);}
+ window.PortailEdition={dlg,apply,write,journal,field,area,val,err,stamp,nowIso,freshAll};
  document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-ed]');if(!b)return;
   const id=Number(b.dataset.id),m=id&&S.pm.Missions.find(x=>x.id===id),p=id&&S.pm.Projets.find(x=>x.id===id);

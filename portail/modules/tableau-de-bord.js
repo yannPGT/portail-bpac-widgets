@@ -37,6 +37,7 @@
    else if(resp&&m.Statut==='En attente externe')o={rang:3,motif:'Retour externe à relancer',cls:'tag-wait'};
    else if(resp&&m.Statut==='À engager')o={rang:4,motif:'À engager',cls:''};
    else o={rang:5,motif:resp?'En cours':'Votre rôle : '+H.rolesDe(m,meUid()).join(', '),cls:''};
+   const v=window.PortailValidation.pending(m);if(v)o={rang:0,...v};
    items.push({m,...o});
   });
   return items.sort((a,b)=>a.rang-b.rang||H.compact(a.m,b.m));
@@ -49,8 +50,10 @@
  function blocATraiter(){
   if(!meUid())return {titre:'À traiter',html:noMe()};
   const items=aTraiter(),urg=items.filter(i=>i.rang<=4).length;
-  if(!items.length)return {titre:'À traiter',html:empty('Aucune mission en cours ne vous est confiée.')};
-  return {titre:`À traiter (${items.length})`,actions:H.canCreate()?'<button type="button" class="secondary" data-ed="new-mission">+ Nouvelle mission</button>':'',sous:urg?urg+' en attente d’action':'rien d’urgent',html:statutsPerso(items)+`<ul class="mine">${items.map(({m,motif,cls})=>{const p=H.byUid('Projets',m.ProjetUID);return `<li class="${cls==='tag-late'?'is-late':''}"><span class="t">${openLink(m)}</span><span>${H.dFr(m.EcheanceCourante)}</span><span class="m">${H.tag(motif,cls)} ${esc(H.ref(m,'M'))}${p?' · '+esc(p.Titre):''}</span></li>`;}).join('')}</ul>`};
+  const projets=S.pm.Projets.map(p=>({p,v:window.PortailValidation.pending(p)})).filter(x=>x.v);
+  const listeProjets=projets.length?`<ul class="mine">${projets.map(({p,v})=>`<li><span class="t"><button class="linklike" data-pm-fiche-projet="${p.id}">${esc(p.Titre)}</button></span><span class="m">${H.tag(v.motif,v.cls)} Projet</span></li>`).join('')}</ul>`:'';
+  if(!items.length)return {titre:'À traiter',html:listeProjets||empty('Aucune mission en cours ne vous est confiée.')};
+  return {titre:`À traiter (${items.length})`,actions:H.canCreate()?'<button type="button" class="secondary" data-ed="new-mission">+ Nouvelle mission</button>':'',sous:urg?urg+' en attente d’action':'rien d’urgent',html:statutsPerso(items)+listeProjets+`<ul class="mine">${items.map(({m,motif,cls})=>{const p=H.byUid('Projets',m.ProjetUID);return `<li class="${cls==='tag-late'?'is-late':''}"><span class="t">${openLink(m)}</span><span>${H.dFr(m.EcheanceCourante)}</span><span class="m">${H.tag(motif,cls)} ${esc(H.ref(m,'M'))}${p?' · '+esc(p.Titre):''}</span></li>`;}).join('')}</ul>`};
  }
  function blocMesProjets(){
   if(!meUid())return {titre:'Mes projets',html:noMe()};
@@ -95,6 +98,7 @@
   document.querySelectorAll('[data-svc]').forEach(b=>b.onclick=go(()=>{const [u,t]=b.dataset.svc.split('|');S.sel=null;tab=t;S.m.service=S.p.service=u;S.m.scope=S.p.scope='tous';S.m.vue='';S.m.statut='';S.m.projet='';S.p.statut='';}));
   document.querySelectorAll('[data-pm-projet-travaux]').forEach(b=>b.onclick=go(()=>{const p=S.pm.Projets.find(x=>x.id===Number(b.dataset.pmProjetTravaux));S.sel=null;tab='missions';S.m.projet=p.UID;S.m.scope='tous';S.m.vue='';S.m.statut='';S.m.service='';}));
   document.querySelectorAll('[data-pm-open]').forEach(b=>b.onclick=go(()=>{S.sel={t:'M',id:Number(b.dataset.pmOpen)};tab='missions';}));
+  document.querySelectorAll('[data-pm-fiche-projet]').forEach(b=>b.onclick=go(()=>{S.sel={t:'P',id:Number(b.dataset.pmFicheProjet)};tab='projets';}));
   const sel=$('#me-select');if(sel)sel.onchange=ev=>{S.me.uid=ev.target.value;render();};
  }
  window.PortailDashboard={view};

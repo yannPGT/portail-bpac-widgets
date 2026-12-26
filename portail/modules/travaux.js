@@ -2,9 +2,9 @@
    Les droits sont portés par les règles d'accès Grist : le widget n'affiche que les lignes que Grist renvoie. */
 (function(){
  'use strict';
- const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints'];
+ const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations'];
  const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
- const state={pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
+ const state={missing:new Set(),pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
   me:{options:[],uid:'',error:'',loaded:false},
   m:{q:'',statut:'',scope:'tous',vue:'',projet:'',service:'',personne:'',pres:'liste'},p:{q:'',statut:'',scope:'tous',service:'',pres:'liste'}};
  const fmtDay=new Intl.DateTimeFormat('fr-CA',{timeZone:TZ});
@@ -26,7 +26,7 @@
  const STATUT_CLS={'En cours':'tag-run','Terminée':'tag-done','Terminé':'tag-done','Annulée':'tag','Suspendue':'tag-wait','Suspendu':'tag-wait','En attente interne':'tag-wait','En attente externe':'tag-wait'};
  const tag=(txt,cls)=>`<span class="tag ${cls||''}">${esc(txt)}</span>`;
  const statutTag=s=>tag(s,STATUT_CLS[s]||'');
- const etat=m=>statutTag(m.Statut)+(retard(m)?' '+tag('En retard','tag-late'):'')+(sansEch(m)?' '+tag('Sans échéance','tag-none'):'');
+ const etat=m=>statutTag(m.Statut)+(window.PortailValidation?window.PortailValidation.tag(m):'')+(retard(m)?' '+tag('En retard','tag-late'):'')+(sansEch(m)?' '+tag('Sans échéance','tag-none'):'');
 
  /* Identité : le widget ne lit pas le courriel du compte ; la ligne Habilitations renvoyée par Grist désigne la personne. */
  const listIds=l=>(Array.isArray(l)?l:[]).filter(x=>typeof x==='number');
@@ -68,11 +68,11 @@
  const inService=r=>myEntites().has(r.EntitePiloteUID);
 
  async function loadPM(){
-  state.error='';
+  state.error='';state.missing=new Set();
   if(!live){state.pm=Object.fromEntries(PM_TABLES.map(t=>[t,structuredClone((window.DEMO_PM||{})[t]||[])]));}
   else{
    const next={};
-   await Promise.all(PM_TABLES.map(async t=>{try{next[t]=C.rows(await grist.docApi.fetchTable(t));}catch(e){next[t]=[];if(t==='Projets'||t==='Missions')state.error='Table '+t+' inaccessible : '+(e.message||e);}}));
+   await Promise.all(PM_TABLES.map(async t=>{try{next[t]=C.rows(await grist.docApi.fetchTable(t));}catch(e){next[t]=[];state.missing.add(t);if(t==='Projets'||t==='Missions')state.error='Table '+t+' inaccessible : '+(e.message||e);}}));
    state.pm=next;
   }
   await loadMe();state.ready=true;
@@ -163,10 +163,11 @@
  }
  function projetFiche(p){
   const ms=missionsDe(p).sort(compact),jal=state.pm.Jalons.filter(j=>j.ProjetUID===p.UID&&!j.MissionUID),acc=state.pm.ProjetsAcces.filter(a=>a.ProjetUID===p.UID),a=avancement(p);
-  return `<button class="secondary back" id="pm-back">← Retour aux projets</button><div class="page-head"><div><h2>${esc(p.Titre)}</h2><p>${esc(ref(p,'P'))} · ${esc(p.Type||'')}</p></div><div>${statutTag(p.Statut)}</div></div>
+  return `<button class="secondary back" id="pm-back">← Retour aux projets</button><div class="page-head"><div><h2>${esc(p.Titre)}</h2><p>${esc(ref(p,'P'))} · ${esc(p.Type||'')}</p></div><div>${statutTag(p.Statut)}${window.PortailValidation.tag(p)}</div></div>
   ${canP(p)?`<div class="actions"><button type="button" data-ed="edit-projet" data-id="${p.id}">Modifier</button><button type="button" class="secondary" data-ed="new-mission" data-projet="${esc(p.UID)}">+ Mission dans ce projet</button></div>`:''}
   <div class="fiche-meta"><div><small>Service pilote</small>${esc(entite(p.EntitePiloteUID))}</div><div><small>Responsable</small>${esc(personne(p.ResponsableUID))}</div><div><small>Superviseur</small>${esc(personne(p.SuperviseurUID||p.ResponsableUID))}</div><div><small>Valideur</small>${esc(personne(p.ValideurUID))}</div><div><small>Période</small>${dFr(p.DateDebut)} → ${toDate(p.DateFin)?dFr(p.DateFin):'sans date de fin'}</div><div><small>Priorité · visibilité</small>${esc(p.Priorite||'—')} · ${esc(p.Visibilite||'—')}</div><div><small>Avancement</small>${miniProg(a)}<small>${a.done} / ${a.total} mission(s)</small></div></div>
   <section class="panel"><h3>Contexte et objectifs</h3>${p.Contexte!==undefined&&p.Contexte!==null?`<p><strong>Contexte :</strong> ${esc(p.Contexte||'—')}</p><p><strong>Objectifs :</strong> ${esc(p.Objectifs||'—')}</p><p><strong>Attendus :</strong> ${esc(p.Attendus||'—')}</p>`:'<p class="empty">Réservés aux membres du projet.</p>'}</section>
+  ${window.PortailValidation.panel(p)}
   <section class="panel"><h3>Missions du projet <small>${ms.length} lisible(s)</small></h3>${ms.length?missionTable(ms,false):'<p class="empty">Aucune mission lisible.</p>'}</section>
   <section class="panel"><h3>Gantt du projet</h3>${ganttHtml(lignesProjet(p),'Gantt du projet '+p.Titre,'Aucune mission ni jalon à représenter.')}</section>
   ${notePanel(p)}
@@ -183,6 +184,7 @@
   <div class="fiche-meta"><div><small>Projet</small>${p?esc(ref(p,'P')+' · '+p.Titre):'<em>Mission ponctuelle (sans projet)</em>'}</div><div><small>Service pilote</small>${esc(entite(m.EntitePiloteUID))}</div><div><small>Responsable</small>${esc(personne(m.ResponsableUID))}</div><div><small>Superviseur</small>${esc(personne(supUid(m)))}</div><div><small>Valideur</small>${esc(personne(valUid(m)))}</div><div><small>Collaborateurs</small>${collabs(m).map(u=>esc(personne(u))+(canM(m)?` <button type="button" class="linklike" data-ed="rm-collab" data-id="${m.id}" data-uid="${esc(u)}" aria-label="Retirer ${esc(personne(u))}">✕</button>`:'')).join(', ')||'—'}</div><div><small>Début</small>${dFr(m.DateDebut)}</div><div><small>Échéance initiale</small>${dFr(m.EcheanceInitiale)}</div><div><small>Échéance courante</small>${dFr(m.EcheanceCourante)}</div><div><small>Avancement</small>${miniM(m)}</div><div><small>Origine</small>${esc(m.Origine||'—')}</div></div>
   ${m.Contexte||m.Attendus?`<section class="panel">${m.Contexte?`<p><strong>Contexte :</strong> ${esc(m.Contexte)}</p>`:''}${m.Attendus?`<p><strong>Attendus :</strong> ${esc(m.Attendus)}</p>`:''}</section>`:''}
   ${m.MotifAttente||m.Resultat?`<section class="panel">${m.MotifAttente?`<p><strong>Motif d’attente :</strong> ${esc(m.MotifAttente)}</p>`:''}${m.Resultat?`<p><strong>Résultat :</strong> ${esc(m.Resultat)}</p>`:''}</section>`:''}
+  ${window.PortailValidation.panel(m)}
   ${notePanel(m)}
   <section class="panel"><h3>Documents et liens <small>${docsDe(m).length}</small>${canM(m)?`<button type="button" class="secondary" data-ed="add-doc" data-mission="${esc(m.UID)}">+ Ajouter un document ou un lien</button>`:''}</h3>${espaceCard(m,canM(m),`data-mission="${esc(m.UID)}"`)}${docsTable(docsDe(m).filter(d=>d.Type!=='Espace documentaire'),d=>canMG(m)||d.AjouteParUID===state.me.uid,false)}</section>
   ${liens.length?`<section class="panel"><h3>Liens</h3><ul>${liens.map(l=>l.MissionSourceUID===m.UID?`<li>${esc(l.Type)} → ${esc(nom(l.MissionCibleUID))}</li>`:`<li>${esc(nom(l.MissionSourceUID))} → ${esc(l.Type)} (cette mission)</li>`).join('')}</ul></section>`:''}
