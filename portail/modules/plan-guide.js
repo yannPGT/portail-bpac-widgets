@@ -38,6 +38,7 @@
 
  /* ---------- Assistant ---------- */
  const G={on:false,step:0,focus:''};
+ const H=()=>window.PortailTravaux.helpers;
  const P=()=>window.PortailPlan,A=()=>P().api,E=()=>window.PortailEdition;
  const scope=()=>A().actions().filter(a=>a.EntiteUID===A().view.entite&&a.Periode===A().view.periode);
  const ofLevel=n=>scope().filter(a=>a.Niveau===n&&a.Statut!=='Abandonnée').sort(A().byNumero);
@@ -55,7 +56,7 @@
   const uid=parent?parent.UID:'',ec=niveau===P().EC;
   return `<form class="pa-add" data-niveau="${esc(niveau)}" data-parent="${esc(uid)}">
    <label>Intitulé ${niveau===P().LO?'de la ligne d’opération':niveau===P().CD?'de la condition décisive':'de l’effet concourant'} *<input name="Titre" required placeholder="${esc(placeholder)}"></label>
-   ${ec?`<div class="ed-grid"><label>Responsable<select name="ResponsableUID"><option value="">—</option>${A().persons().map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label><label>Échéance<input type="date" name="Echeance"></label></div><label>Indicateur de réussite<input name="Indicateurs" placeholder="Ex. : 1 catalogue publié par an"></label>`:''}
+   ${ec?`<div class="ed-grid"><label>Responsable<select name="ResponsableUID">${E().options(E().persons(),'','—')}</select></label><label>Échéance<input type="date" name="Echeance"></label></div><label>Indicateur de réussite<input name="Indicateurs" placeholder="Ex. : 1 catalogue publié par an"></label>`:''}
    ${niveau===P().CD?target():''}
    <button type="submit">Ajouter</button></form>`;
  }
@@ -86,16 +87,15 @@
     return `<section class="panel pa-block"><h4><small>${esc(P().EC)}</small> ${h(a)}</h4>${w.length?`<ul class="pa-list">${w.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'<p class="empty">Aucun contenu.</p>'}<div class="actions">${work('mission',a,'+ Mission')}${work('projet',a,'+ Projet')}${work('link',a,'Rattacher l’existant')}</div></section>`;}).join('')}`;
   }
   const c=checks(scope(),A().actions(),hasWork,P().linkedToBureau,v.entite===A().BUREAU);
-  return `${c.length?`<p><strong>${c.length} point(s) à compléter.</strong> Aucun n’empêche d’utiliser le plan.</p><ul class="pa-list">${c.map(x=>{const a=x.uid&&A().actions().find(e=>e.UID===x.uid);
+  return `${c.length?`<p><strong>${H().pl(c.length,'point','points')} à compléter.</strong> Aucun n’empêche d’utiliser le plan.</p><ul class="pa-list">${c.map(x=>{const a=x.uid&&A().actions().find(e=>e.UID===x.uid);
     return `<li><span>${esc(x.text)}</span> ${a&&a.Niveau===P().EC&&x.step===3?edit(a):`<button type="button" class="linklike" data-guide="${x.step}">Compléter</button>`}</li>`;}).join('')}</ul>`:'<p class="notice">Le plan est complet : chaque effet a un responsable, une échéance, un indicateur et un contenu.</p>'}<div class="actions"><button type="button" data-guide="quit">Voir le plan</button></div>`;
  }
  function html(){
   const s=G.step,v=A().view,need=[null,P().LO,P().CD,P().EC][s],blocked=need&&!ofLevel(need).length;
-  return `<div class="page-head"><div><h2>Construire le plan d’action</h2><p>${s?`Plan ${esc(A().nom(v.entite))} ${esc(v.periode)} · `:''}Chaque ajout est enregistré aussitôt.</p></div></div>
-   <div class="actions"><button type="button" class="secondary" data-guide="quit">Quitter l’assistant</button></div>${HELP}
+  return `<div class="page-head"><div><h2>Construire le plan d’action</h2><p>${s?`Plan ${esc(A().nom(v.entite))} ${esc(v.periode)} · `:''}Chaque ajout est enregistré aussitôt.</p></div><button type="button" class="secondary push" data-guide="quit">Quitter l’assistant</button></div>
    <ol class="pa-steps" aria-label="Étapes">${STEPS.map((t,i)=>`<li><button type="button" data-guide="${i}" ${i===s?'aria-current="step"':''} ${i&&!s?'disabled':''}><b>${i+1}</b><span>${t}</span></button></li>`).join('')}</ol>
-   <h3>Étape ${s+1} sur ${STEPS.length} : ${STEPS[s]}</h3>${stepBody()}
-   ${s>0&&s<STEPS.length-1?`<div class="actions pa-nav"><button type="button" class="secondary" data-guide="${s-1}">Précédent</button><button type="button" data-guide="${s+1}" ${blocked?'disabled':''}>Suivant</button></div>`:''}`;
+   <h3 class="pa-etape">${STEPS[s]} <small>étape ${s+1} sur ${STEPS.length}</small></h3>${stepBody()}
+   ${s>0&&s<STEPS.length-1?`<div class="actions pa-nav"><button type="button" class="secondary" data-guide="${s-1}">Précédent</button><button type="button" data-guide="${s+1}" ${blocked?'disabled':''}>Suivant</button></div>`:''}${HELP}`;
  }
  function view(host){
   host.innerHTML=html();

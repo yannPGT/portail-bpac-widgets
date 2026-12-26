@@ -88,30 +88,33 @@
   if(travaux.length)parts.push(`<small>Missions et projets : ${travaux.join(', ')}</small>`);
   return parts.length?'<br>'+parts.join('<br>'):'';
  }
+ /* L'action qui fait avancer l'élément reste visible, les autres sont dans le menu. */
  function actionsCell(a){
-  const l=[];
+  const l=[],m=[],fort=(act,t)=>`<button type="button" class="secondary btn-s" data-pa="${act}" data-id="${a.id}">${t}</button>`,item=(act,t)=>`<button type="button" data-pa="${act}" data-id="${a.id}">${t}</button>`;
+  const lieM=linkable('Missions'),lieP=linkable('Projets');
   if(a.Niveau===EC&&canProgress(a)){
-   if(linkable('Missions'))l.push(btn('mission',a,'+ Mission'));
-   if(linkable('Projets'))l.push(btn('projet',a,'+ Projet'));
-   l.push(btn('progress',a,fed(a)===null?'Progression':'Commentaires'));
+   if(lieM)l.push(fort('mission','+ Mission'));
+   if(lieP)l.push(fort('projet','+ Projet'));
+   m.push(item('progress',fed(a)===null?'Saisir la progression':'Commenter'));
   }
-  if(canEdit(a.EntiteUID)){l.push(btn('edit',a,'Modifier'));if(CHILD[a.Niveau])l.push(btn('child',a,'+ '+CHILD[a.Niveau]));}
-  if((linkable('Projets')||linkable('Missions'))&&a.Niveau===EC)l.push(btn('link',a,'Rattacher l’existant'));
-  return l.join(' ');
+  if(CHILD[a.Niveau]&&canEdit(a.EntiteUID))l.push(fort('child','+ '+CHILD[a.Niveau]));
+  if((lieM||lieP)&&a.Niveau===EC)m.push(item('link','Rattacher un travail existant'));
+  if(canEdit(a.EntiteUID))m.push(item('edit','Modifier'));
+  return l.join('')+H().menu(m,'Autres actions : '+a.Titre);
  }
  const etat=a=>(a.Statut===ABANDON?' '+H().tag('Abandonnée','tag-wait'):'')+(late(a)?' '+H().tag('En retard','tag-late'):'');
+ const detail=(t,v)=>v?`<small>${t} : ${esc(v)}</small>`:'';
  function rowGroup(a){
-  return `<tr class="pa-row-${a.Niveau===LO?'lo':'cd'}"><th scope="row" colspan="4">${esc(a.Niveau)} ${esc(label(a))}${etat(a)}${extras(a)}<div class="pa-actions">${actionsCell(a)}</div></th><td data-label="Progression">${light(value(a,actions()))}</td><td colspan="2"></td></tr>`;
+  return `<tr class="pa-row-${a.Niveau===LO?'lo':'cd'}"><th scope="row" colspan="3"><small class="pa-niv">${esc(a.Niveau)}</small>${esc(label(a))}${etat(a)}${extras(a)}</th><td class="pa-p">${light(value(a,actions()))}</td><td class="pa-act">${actionsCell(a)}</td></tr>`;
  }
  function rowEffect(a){
-  const c=(t,v)=>v===''?'<td></td>':`<td data-label="${t}">${v}</td>`;
-  return `<tr>${c('N°',esc(a.Numero||''))}${c('Effet concourant',esc(a.Titre)+etat(a)+extras(a)+`<div class="pa-actions">${actionsCell(a)}</div>`)}${c('Responsable',esc(a.ResponsableUID?H().personne(a.ResponsableUID):'—')+(a.Contributeurs?`<br><small>Contributeurs : ${esc(a.Contributeurs)}</small>`:''))}${c('Échéance',H().dFr(a.Echeance))}${c('Progression',light(value(a,actions()))+(fed(a)===null?'':'<br><small>calculée</small>'))}${c('Indicateurs',esc(a.Indicateurs||''))}${c('Commentaires',esc(a.Commentaires||''))}</tr>`;
+  return `<tr class="pa-row-ec"><td class="pa-t"><span class="pa-n">${esc(a.Numero||'')}</span><div>${esc(a.Titre)}${etat(a)}${detail('Indicateur',a.Indicateurs)}${detail('Commentaire',a.Commentaires)}${extras(a).replace(/^<br>/,'')}</div></td><td>${esc(a.ResponsableUID?H().personne(a.ResponsableUID):'—')}${a.Contributeurs?`<small>avec ${esc(a.Contributeurs)}</small>`:''}</td><td>${H().dFr(a.Echeance)}</td><td class="pa-p">${light(value(a,actions()))}</td><td class="pa-act">${actionsCell(a)}</td></tr>`;
  }
  /* Les éléments dont le supérieur manque restent visibles à la racine. */
  function rows(a){return (a.Niveau===EC?rowEffect(a):rowGroup(a))+childrenOf(a).map(rows).join('');}
  function render_(){
   if(!T().ensure())return;
-  const host=$('#view'),head=`<div class="page-head"><div><h2>Plan d’action</h2><p>Lignes d’opération, conditions décisives et effets concourants, au niveau du bureau et de chaque service.</p></div></div>`;
+  const host=$('#view'),head=`<div class="page-head"><div><h2>Plan d’action</h2></div>${window.PortailPlanGuide&&available()&&[BUREAU,...services()].some(canEdit)?'<button type="button" class="push" data-guide="start">Construire pas à pas</button>':''}</div>`;
   if(!available()){host.innerHTML=head+'<div class="notice" role="status">La table PlanActions n’existe pas encore dans le document Grist.</div>';return;}
   const guide=window.PortailPlanGuide;
   if(guide&&guide.active())return guide.view(host);
@@ -121,12 +124,10 @@
   const roots=scope.filter(a=>!a.ParentUID||!scope.some(x=>x.UID===a.ParentUID)).sort(byNumero);
   const bureau=view.entite===BUREAU,orphans=bureau?0:scope.filter(a=>a.Niveau===CD&&live_(a)&&!linkedToBureau(a,all)).length;
   const chip=u=>`<button type="button" class="chip" data-pa-entite="${esc(u)}" aria-pressed="${view.entite===u}">${esc(nom(u))}</button>`;
-  host.innerHTML=head+`<div class="filters">${periods.length?`<label>Période <select id="pa-period">${periods.map(p=>`<option ${p===view.periode?'selected':''}>${esc(p)}</option>`).join('')}</select></label>`:''}<div class="chips" role="group" aria-label="Niveau"><span class="lab">Niveau</span>${[BUREAU,...services()].map(chip).join('')}</div></div>
-   ${guide?guide.help:''}
-   ${[BUREAU,...services()].some(canEdit)?`<div class="actions create"><button type="button" data-guide="start">Construire pas à pas</button>${canEdit(view.entite)?'<button type="button" class="secondary" data-pa="new">+ Ligne d’opération</button>'+(scope.length?'<button type="button" class="secondary" data-pa="periode">Modifier la période</button>':''):''}</div>`:''}
-   ${orphans?`<div class="notice" role="status">${orphans} condition(s) décisive(s) de ce service restent à rattacher à un objectif du bureau.</div>`:''}
-   ${roots.length?`<section class="panel"><div class="pa-head"><h3>Plan ${esc(nom(view.entite))} ${esc(view.periode)}</h3>${light(planValue(roots,all),'pa-big')}</div><div class="tablewrap"><table class="rtable pa-table"><thead><tr><th>N°</th><th>Intitulé</th><th>Responsable</th><th>Échéance</th><th>Progression</th><th>Indicateurs</th><th>Commentaires</th></tr></thead><tbody>${roots.map(rows).join('')}</tbody></table></div></section>`:'<p class="empty">Aucun élément pour ce niveau.</p>'}
-   <p class="resume">Voyants : rouge sous ${SEUIL_MOYEN}&nbsp;%, orange de ${SEUIL_MOYEN} à ${SEUIL_BON-1}&nbsp;%, vert à partir de ${SEUIL_BON}&nbsp;%.</p>`;
+  host.innerHTML=head+`<div class="filters">${periods.length?`<label>Période <select id="pa-period">${periods.map(p=>`<option ${p===view.periode?'selected':''}>${esc(p)}</option>`).join('')}</select></label>`:''}<div class="chips" role="group" aria-label="Niveau">${[BUREAU,...services()].map(chip).join('')}</div></div>
+      ${orphans?`<div class="notice" role="status">${H().pl(orphans,'condition décisive reste','conditions décisives restent')} à rattacher à un objectif du bureau.</div>`:''}
+   ${roots.length?`<section class="panel"><div class="pa-head"><h3>Plan ${esc(nom(view.entite))} ${esc(view.periode)}</h3>${light(planValue(roots,all),'pa-big')}${canEdit(view.entite)?`<span class="push h3-actions"><button type="button" class="secondary btn-s" data-pa="new">+ Ligne d’opération</button>${H().menu(['<button type="button" data-pa="periode">Modifier la période</button>'])}</span>`:''}</div><div class="tablewrap"><table class="pa-table"><thead><tr><th>Intitulé</th><th>Responsable</th><th>Échéance</th><th>Progression</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${roots.map(rows).join('')}</tbody></table></div></section>`:`<div class="vide"><p>Aucun plan pour ce niveau${view.periode?' sur '+esc(view.periode):''}.</p>${canEdit(view.entite)?'<button type="button" class="secondary" data-guide="start">Construire pas à pas</button>':''}</div>`}
+   ${guide?guide.help:''}<p class="resume">Voyants : rouge sous ${SEUIL_MOYEN}&nbsp;%, orange de ${SEUIL_MOYEN} à ${SEUIL_BON-1}&nbsp;%, vert à partir de ${SEUIL_BON}&nbsp;%.</p>`;
   const y=$('#pa-period');if(y)y.onchange=()=>{view.periode=y.value;render();};
  }
 
@@ -142,12 +143,10 @@
   const niveau=a?a.Niveau:parent?CHILD[parent.Niveau]:LO,ent=a?a.EntiteUID:parent?parent.EntiteUID:view.entite;
   const x=a||{Periode:parent?parent.Periode:view.periode||periodLabel(...periodYears('')),Numero:nextNumber(niveau,parent),ResponsableUID:''};
   const e=E(),input=(n,v,type)=>`<input name="${n}" type="${type||'text'}" value="${esc(v??'')}">`;
-  const persons=(fullData.Personnes||[]).filter(p=>C.active(p)&&p.UID).map(p=>[p.UID,[p.Prenom,p.Nom].filter(Boolean).join(' ')]);
-  if(x.ResponsableUID&&!persons.some(p=>p[0]===x.ResponsableUID))persons.push([x.ResponsableUID,H().personne(x.ResponsableUID)]);
   e.dlg(a?'Modifier : '+niveau.toLowerCase():'Ajouter : '+niveau.toLowerCase(),
    `${parent?`<p>Sous : <strong>${esc(label(parent))}</strong></p>`:''}${e.field('Intitulé *',input('Titre',x.Titre))}
     <div class="ed-grid">${e.field('Numéro',input('Numero',x.Numero))}
-    ${niveau===EC?e.field('Responsable',`<select name="ResponsableUID"><option value="">—</option>${opt(persons,x.ResponsableUID)}</select>`)+e.field('Échéance',input('Echeance',isoDay(x.Echeance),'date'))+(fed(x)===null?e.field('Progression (%)',`<input name="Progression" type="number" min="0" max="100" step="5" value="${declared(x)??''}">`,'Valeur utilisée tant qu’aucune mission ni aucun projet n’est rattaché.'):''):''}
+    ${niveau===EC?e.field('Responsable',`<select name="ResponsableUID">${e.options(e.persons(),x.ResponsableUID,'—')}</select>`)+e.field('Échéance',input('Echeance',isoDay(x.Echeance),'date'))+(fed(x)===null?e.field('Progression (%)',`<input name="Progression" type="number" min="0" max="100" step="5" value="${declared(x)??''}">`,'Valeur utilisée tant qu’aucune mission ni aucun projet n’est rattaché.'):''):''}
     ${a?e.field('Statut',`<select name="Statut">${opt([['Active','Active'],[ABANDON,ABANDON]],x.Statut||'Active')}</select>`):''}</div>
     ${!a&&!parent?periodFields(x.Periode):''}
     ${niveau===EC?e.field('Contributeurs',input('Contributeurs',x.Contributeurs))+e.field('Indicateurs',e.area('Indicateurs',x.Indicateurs))+e.field('Commentaires',e.area('Commentaires',x.Commentaires)):''}
@@ -176,7 +175,7 @@
  function periodForm(){
   const e=E(),ancienne=view.periode,ent=view.entite;
   const rows=actions().filter(a=>a.EntiteUID===ent&&a.Periode===ancienne);
-  e.dlg('Période du plan',`<p><strong>Plan ${esc(nom(ent))} ${esc(ancienne)}</strong> : ${rows.length} élément(s) concerné(s).</p>${periodFields(ancienne)}`);
+  e.dlg('Période du plan',`<p><strong>Plan ${esc(nom(ent))} ${esc(ancienne)}</strong> : ${H().pl(rows.length,"élément concerné","éléments concernés")}.</p>${periodFields(ancienne)}`);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();e.err('');const periode=periodRead(ev.target);
    if(!periode)return e.err(PERIOD_ERR);
    if(periode===ancienne)return e.err('Aucun changement.');
@@ -219,8 +218,7 @@
  }
  const nameOf=uid=>{const a=find(uid);return a?nom(a.EntiteUID)+' · '+label(a):'';};
 
- const persons=()=>(fullData.Personnes||[]).filter(p=>C.active(p)&&p.UID).map(p=>[p.UID,[p.Prenom,p.Nom].filter(Boolean).join(' ')]);
- const api={periodFields,periodRead,PERIOD_ERR,BUREAU,view,actions,nom,label,byNumero,services,canEdit,nextNumber,bureauTargets,persons,projetsDe,missionsDe};
+ const api={periodFields,periodRead,PERIOD_ERR,BUREAU,view,actions,nom,label,byNumero,services,canEdit,nextNumber,bureauTargets,projetsDe,missionsDe};
 
  window.PortailPlan={api,periodLabel,periodYears,LO,CD,EC,mean,value,planValue,level,linkedToBureau,view:render_,available,linkable,options,nameOf};
 })();

@@ -67,7 +67,7 @@
   if(r.shape==='due')return slip+`<span class="g-due g-${r.state}" style="left:${r.left}%" role="img" aria-label="${title}" title="${title}"></span>`;
   if(r.shape==='bar'||r.shape==='open'){
    const fill=typeof r.pct==='number'?`<span class="g-fill" style="width:${r.pct}%"></span>`:'';
-   const txt=typeof r.pct==='number'&&r.kind!=='projet'?`<span class="g-txt">${r.pct} %</span>`:'';
+   const txt=typeof r.pct==='number'&&r.kind!=='projet'&&r.width>=5?`<span class="g-txt">${r.pct} %</span>`:'';
    return slip+`<span class="g-bar g-${r.state} ${r.shape==='open'?'g-open':''} g-k-${r.kind}" style="left:${r.left}%;width:${r.width}%" role="img" aria-label="${title}" title="${title}">${fill}${txt}</span>`;
   }
   return `<span class="g-unplanned">Non planifiée : ni début ni échéance</span>`;
@@ -83,8 +83,8 @@
   const body=p.rows.map(r=>{
    const attr=o.labelAttr?o.labelAttr(r):'';
    const label=attr?`<button type="button" class="linklike" ${attr}>${esc0(r.label)}</button>`:`<span>${esc0(r.label)}</span>`;
-   const warn=(r.warnings||[]).length?` <span class="tag tag-late" title="${esc0(r.warnings.join(' ; '))}">!</span>`:'';
-   return `<li class="g-row g-lv${r.level||0} g-k-${r.kind}"><div class="g-label">${label}${warn}${r.sub?`<small>${esc0(r.sub)}</small>`:''}</div><div class="g-track">${p.months.map(m=>`<span class="g-grid" style="left:${m.left}%"></span>`).join('')}${today_}${barHtml(r)}</div></li>`;
+   const warn=(r.warnings||[]).length?`<span class="g-warn" role="img" aria-label="Alerte : ${esc0(r.warnings.join(' ; '))}" title="${esc0(r.warnings.join(' ; '))}">▲</span>`:'';
+   return `<li class="g-row g-lv${r.level||0} g-k-${r.kind}"><div class="g-label"><div>${warn}${label}</div>${r.sub?`<small>${esc0(r.sub)}</small>`:''}</div><div class="g-track">${p.months.map(m=>`<span class="g-grid" style="left:${m.left}%"></span>`).join('')}${today_}${barHtml(r)}</div></li>`;
   }).join('');
   const legend=`<p class="g-legend"><span><i class="g-sw g-run"></i>En cours</span><span><i class="g-sw g-late"></i>En retard</span><span><i class="g-sw g-wait"></i>En attente ou suspendue</span><span><i class="g-sw g-todo"></i>À engager</span><span><i class="g-sw g-done"></i>Terminée</span><span><i class="g-sw-slip"></i>Report d’échéance</span><span><i class="g-sw-jalon"></i>Jalon</span><span><i class="g-sw-today"></i>Aujourd’hui (${fr(today)})</span></p>`;
   /* Largeur minimale par mois : au-delà, la zone défile et s'ouvre sur la date du jour. */

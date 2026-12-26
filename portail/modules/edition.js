@@ -12,14 +12,17 @@
  const nowIso=()=>new Date().toISOString();
  const isoDay=v=>{if(v===null||v===undefined||v==='')return '';if(typeof v==='number')return new Date(v*1000).toISOString().slice(0,10);return String(v).slice(0,10);};
  const dateOut=s=>!s?null:(live?Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/1000:s);
- const options=(list0,cur,blank)=>{const list=cur&&!list0.some(v=>(Array.isArray(v)?v[0]:v)===cur)?[...list0,[cur,H.personne(cur)===cur?H.entite(cur):H.personne(cur)]]:list0;return (blank!==undefined?`<option value="">${esc(blank)}</option>`:'')+list.map(v=>{const [val,lab]=Array.isArray(v)?v:[v,v];return `<option value="${esc(val)}" ${val===cur?'selected':''}>${esc(lab)}</option>`;}).join('');};
- const persons=()=>(fullData.Personnes||[]).filter(p=>C.active(p)&&p.UID).map(p=>[p.UID,[p.Prenom,p.Nom].filter(Boolean).join(' ')]).sort((a,b)=>a[1].localeCompare(b[1],'fr'));
+ const options=(list0,cur,blank)=>{const list=cur&&!list0.some(v=>(Array.isArray(v)?v[0]:v)===cur)?[...list0,[cur,H.personne(cur)===cur?H.entite(cur):H.personne(cur)]]:list0;const opt=v=>{const [val,lab]=Array.isArray(v)?v:[v,v];return `<option value="${esc(val)}" ${val===cur?'selected':''}>${esc(lab)}</option>`;},groupe=v=>Array.isArray(v)&&v[2]||'',gs=[...new Set(list.map(groupe))];
+  return (blank!==undefined?`<option value="">${esc(blank)}</option>`:'')+(gs.length<2?list.map(opt).join(''):gs.map(g=>{const l=list.filter(v=>groupe(v)===g).map(opt).join('');return g?`<optgroup label="${esc(g)}">${l}</optgroup>`:l;}).join(''));};
+ /* Les membres du bureau d'abord : ce sont les personnes désignées le plus souvent. */
+ const persons=()=>{const bureau=new Set((fullData.Entites||[]).filter(x=>String(x.UID||'').startsWith('E:DGSCGC:BPAC')).map(x=>x.id));
+  return (fullData.Personnes||[]).filter(p=>C.active(p)&&p.UID).map(p=>[p.UID,[p.Prenom,p.Nom].filter(Boolean).join(' '),bureau.has(p.Entite)?'Bureau':'Autres personnes']).sort((a,b)=>(a[2]!=='Bureau')-(b[2]!=='Bureau')||a[1].localeCompare(b[1],'fr'));};
  const services=()=>{const e=(fullData.Entites||[]).filter(x=>C.active(x)&&x.UID&&String(x.UID).startsWith('E:DGSCGC:BPAC')).map(x=>[x.UID,x.Sigle||x.Libelle]);
   const extra=[...new Set([...S.pm.Missions,...S.pm.Projets].map(x=>x.EntitePiloteUID).filter(Boolean))].filter(u=>!e.some(x=>x[0]===u)).map(u=>[u,H.entite(u)]);
   return [...e,...extra].sort((a,b)=>a[1].localeCompare(b[1],'fr'));};
  const monService=()=>{const o=H.meOpt();if(o.perm&&o.perm.entUid)return o.perm.entUid;const p=(fullData.Personnes||[]).find(x=>x.UID===S.me.uid),e=p&&(fullData.Entites||[]).find(x=>x.id===p.Entite);return e?e.UID:'';};
  const val=(f,n)=>{const e=f.elements[n];return e?e.value.trim():'';};
- const err=(t)=>{const b=$('#ed-error');if(b){b.textContent=t;b.hidden=!t;if(t)b.focus();}return false;};
+ const err=(t)=>{const b=$('#ed-error');if(b){if(/récurrence|début|plan/i.test(t||''))document.querySelectorAll('#ed-form details').forEach(d=>{d.open=true;});b.textContent=t;b.hidden=!t;if(t)b.focus();}return false;};
  const journal=(table,uid,id,action,diff)=>['AddRecord','Historique',null,{UID:stamp('H:'),Date:nowIso(),AuteurDeclare:H.personne(S.me.uid)||'Compte non relié',AuteurAutomatique:true,TableCible:table,Ligne:id||0,Action:action,Changements:JSON.stringify(diff),UIDCible:uid}];
  async function fresh(table,id){if(!live)return S.pm[table].find(r=>r.id===id);const rows=C.rows(await grist.docApi.fetchTable(table));return rows.find(r=>r.id===id);}
  function demoApply(actions){actions.forEach(([op,t,id,f])=>{const tbl=S.pm[t];if(!tbl)return;if(op==='AddRecord')tbl.push({id:Math.max(0,...tbl.map(r=>r.id))+1,...f});else if(op==='UpdateRecord')Object.assign(tbl.find(r=>r.id===id),f);else if(op==='RemoveRecord')tbl.splice(tbl.findIndex(r=>r.id===id),1);});}
@@ -35,7 +38,16 @@
  const area=(n,v)=>`<textarea name="${n}" rows="3">${esc(v||'')}</textarea>`;
  const sel=(n,o,c,b,dis)=>`<select name="${n}" ${dis?'disabled':''}>${options(o,c,b)}</select>`;
  const date=(n,v)=>`<input type="date" name="${n}" value="${esc(isoDay(v))}">`;
- const dlg=(title,body,extra='')=>{openDialog(title,`<form id="ed-form" class="ed-form" novalidate>${body}<p id="ed-error" class="ed-error" role="alert" tabindex="-1" hidden></p><div class="actions"><button type="submit">Enregistrer</button>${extra}<button type="button" class="secondary" id="ed-cancel">Annuler</button></div></form>`);$('#ed-cancel').onclick=()=>$('#modal').close();};
+ const quitter=()=>{const f=$('#ed-form');if(f&&f.dataset.dirty&&!confirm('Abandonner la saisie en cours ?'))return;$('#modal').close();};
+ /* Fermeture protégée ; premier champ prêt à la saisie. */
+ const dlg=(title,body,extra='')=>{
+  openDialog(title,`<form id="ed-form" class="ed-form" novalidate>${body}<p id="ed-error" class="ed-error" role="alert" tabindex="-1" hidden></p><div class="actions ed-foot"><button type="submit">${/^Nouve/.test(title)?'Créer':/^Ajouter/.test(title)?'Ajouter':'Enregistrer'}</button>${extra}<button type="button" class="secondary" id="ed-cancel">Annuler</button></div></form>`);
+  const f=$('#ed-form');f.addEventListener('input',()=>{f.dataset.dirty='1';});$('#ed-cancel').onclick=quitter;
+  const first=f.querySelector('input:not([disabled]):not([type=file]),textarea,select:not([disabled])');if(first)first.focus();$('#modal').scrollTop=0;
+ };
+ $('#close').onclick=quitter;$('#modal').addEventListener('cancel',ev=>{ev.preventDefault();quitter();});
+ const plusOptions=html=>`<details class="plus-options"><summary>Plus d’options</summary>${html}</details>`;
+ const montre=(n,oui)=>{const el=$('#ed-form').elements[n];if(el)el.closest('label').hidden=!oui;};
 
  /* Travail créé depuis le plan : le service pilote est celui de l'effet, hors niveau bureau. */
  const deLEffet=a=>a&&a.EntiteUID!=='E:DGSCGC:BPAC'?a.EntiteUID:monService();
@@ -46,17 +58,26 @@
   const projets=S.pm.Projets.filter(p=>H.canP(p)).map(p=>[p.UID,H.ref(p,'P')+' · '+p.Titre]);
   const pu=edit?m.ProjetUID:(projetUid||'');const pr=S.pm.Projets.find(p=>p.UID===pu);
   const x=m||{Statut:'À engager',Priorite:'Normale',Visibilite:'Service',Origine:chef?'Chefferie':'Auto-saisie',EntitePiloteUID:pr?pr.EntitePiloteUID:deLEffet(effet),ActionUID:effet?effet.UID:'',ResponsableUID:S.me.uid};
+  const planSel=window.PortailPlan.linkable('Missions')?field('Plan d’action',`<select name="ActionUID">${window.PortailPlan.options(x.ActionUID)}</select>`,'Effet concourant que ce travail alimente.'):'';
   dlg(edit?'Modifier la mission':'Nouvelle mission',
+   (effet?`<p class="contexte">Alimente l’effet : <strong>${esc(window.PortailPlan.nameOf(effet.UID))}</strong></p>`:'')+
    field('Intitulé *',text('Intitule',x.Intitule,true))+
-   field('Projet',edit?`<input value="${esc(pu?(pr?pr.Titre:pu):'Mission ponctuelle (sans projet)')}" disabled>`:sel('ProjetUID',projets,pu,'— Mission ponctuelle (sans projet) —'),edit?'Le rattachement ne change pas après création.':'Une mission rapide, hors projet, reste ponctuelle.')+
-   (window.PortailPlan.linkable('Missions')?field('Plan d’action',`<select name="ActionUID">${window.PortailPlan.options(x.ActionUID)}</select>`,'Effet concourant que ce travail alimente.'):'')+field('Contexte',area('Contexte',x.Contexte))+field('Attendus',area('Attendus',x.Attendus))+
-   `<div class="ed-grid">${field('Origine',sel('Origine',ORIGINES,x.Origine))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,''))}
-   ${field('Responsable *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||own),own?'Vous êtes le responsable d’une mission créée pour vous.':'')}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Par défaut : responsable du projet',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Par défaut : valideur du projet',!gest))}
-   ${field('Début',date('DateDebut',x.DateDebut))}${field('Échéance',date('EcheanceCourante',x.EcheanceCourante))}
-   ${window.PortailRecurrence.available()?field('Récurrence',sel('Recurrence',Object.keys(window.PortailRecurrence.PERIODS),x.Recurrence,'Aucune'),'La clôture de chaque occurrence lance la suivante.')+field('Fin de la récurrence',date('RecurrenceFin',x.RecurrenceFin),'Vide : sans limite.'):''}</div>`+
-   (edit?`<div class="ed-grid">${field('Statut',sel('Statut',T.STATUTS_MISSION,x.Statut))}${field('Avancement (%)',`<input type="number" name="Avancement" min="0" max="100" step="5" value="${H.avM(x)}">`)}</div>${field('Motif (échéance modifiée, attente, suspension ou annulation)',area('Motif',''))}${field('Résultat (si terminée)',area('Resultat',x.Resultat))}`:''),
-   edit?'':'<button type="submit" name="demarrer">Créer et démarrer</button>'
+   (edit?`<div class="ed-grid">${field('Statut',sel('Statut',T.STATUTS_MISSION,x.Statut))}${field('Avancement (%)',`<input type="number" name="Avancement" min="0" max="100" step="5" value="${H.avM(x)}">`)}</div>${field('Résultat *',area('Resultat',x.Resultat),'Obligatoire pour terminer la mission.')}`:'')+
+   field('Attendus',area('Attendus',x.Attendus))+
+   `<div class="ed-grid">${field('Responsable *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||own))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,'— Choisir —'))}
+   ${field('Échéance',date('EcheanceCourante',x.EcheanceCourante))}${field('Projet',edit?`<input value="${esc(pu?(pr?pr.Titre:pu):'Mission ponctuelle')}" disabled>`:sel('ProjetUID',projets,pu,'Mission ponctuelle (sans projet)'))}</div>`+
+   (edit?field('Motif du changement *',area('Motif',''),'Demandé pour un report d’échéance, une attente, une suspension, une annulation ou une réouverture.'):'')+
+   plusOptions(field('Contexte',area('Contexte',x.Contexte))+planSel+
+   `<div class="ed-grid">${field('Début',date('DateDebut',x.DateDebut))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Celui du projet',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Celui du projet',!gest))}
+   ${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite))}${field('Origine',sel('Origine',ORIGINES,x.Origine))}
+   ${window.PortailRecurrence.available()?field('Récurrence',sel('Recurrence',Object.keys(window.PortailRecurrence.PERIODS),x.Recurrence,'Aucune'),'La clôture lance l’occurrence suivante.')+field('Fin de la récurrence',date('RecurrenceFin',x.RecurrenceFin),'Vide : sans limite.'):''}</div>`),
+   edit?'':'<button type="submit" name="demarrer" class="secondary">Créer et démarrer</button>'
   );
+  /* N'affiche que les champs utiles à la situation. */
+  const accorde=()=>{const f=$('#ed-form'),v=n=>val(f,n);montre('RecurrenceFin',!!v('Recurrence'));if(!edit)return;
+   const st=v('Statut'),old=isoDay(m.EcheanceCourante);
+   montre('Motif',(old&&v('EcheanceCourante')!==old)||(st!==m.Statut&&(ATTENTES.includes(st)||m.Statut==='Terminée')));montre('Resultat',st==='Terminée'||!!m.Resultat);};
+  $('#ed-form').addEventListener('input',accorde);accorde();
   $('#ed-form').onsubmit=ev=>{ev.preventDefault();saveMission(m,ev.target,ev.submitter&&ev.submitter.name==='demarrer',!!effet);};
  }
  async function saveMission(m,f,demarrer,depuisPlan){
@@ -120,11 +141,28 @@
   if(await apply([['UpdateRecord','Missions',m.id,upd],journal('Missions',m.UID,m.id,'Modification',diff)],'Mission enregistrée.'))await window.PortailRecurrence.afterClose(m.id);
  }
  function avancementForm(m){
-  dlg('Avancement de la mission',`<p><strong>${esc(m.Intitule)}</strong></p>${field('Réalisation (%)',`<input type="range" name="Avancement" min="0" max="100" step="5" value="${H.avM(m)}" oninput="this.nextElementSibling.textContent=this.value+' %'"><output>${H.avM(m)} %</output>`,'100 % ne clôt pas la mission : passez par « Modifier » pour la terminer avec son résultat.')}`);
+  dlg('Avancement de la mission',`<p><strong>${esc(m.Intitule)}</strong></p>${field('Réalisation (%)',`<input type="range" name="Avancement" min="0" max="100" step="5" value="${H.avM(m)}" oninput="this.nextElementSibling.textContent=this.value+' %'"><output>${H.avM(m)} %</output>`,'À 100 %, la mission reste ouverte : utilisez « Terminer » ou la validation pour la clore.')}`);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const av=Number(ev.target.elements.Avancement.value);if(av===H.avM(m))return err('Aucun changement.');
    const cur=await fresh('Missions',m.id);if(!cur||String(cur.Version||1)!==String(m.Version||1))return err('Mission modifiée entre-temps. Actualisez les données.');
    const upd={Avancement:av,ModifieLe:nowIso(),Version:Number(m.Version||1)+1};if(av>0&&m.Statut==='À engager')upd.Statut='En cours';
    await apply([['UpdateRecord','Missions',m.id,upd],journal('Missions',m.UID,m.id,'Avancement',{Avancement:[H.avM(m),av]})],'Avancement enregistré.');};
+ }
+ /* Changements de statut courants, sans passer par le formulaire complet. */
+ const perimee=async m=>{const cur=await fresh('Missions',m.id);return !cur||String(cur.Version||1)!==String(m.Version||1);};
+ async function demarrer(m){
+  if(await perimee(m))return say('Mission modifiée entre-temps : actualisez les données.');
+  const now=nowIso(),jour=now.slice(0,10),ech=isoDay(m.EcheanceCourante),upd={Statut:'En cours',ModifieLe:now,Version:Number(m.Version||1)+1};
+  if(!isoDay(m.DateDebut)&&(!ech||ech>=jour))upd.DateDebut=dateOut(jour);
+  await apply([['UpdateRecord','Missions',m.id,upd],journal('Missions',m.UID,m.id,'Démarrage',{Statut:[m.Statut,'En cours']})],'Mission démarrée.');
+ }
+ function terminerForm(m){
+  dlg('Terminer la mission',`<p><strong>${esc(m.Intitule)}</strong></p>${field('Résultat obtenu *',area('Resultat',m.Resultat),m.Recurrence?'La clôture lancera l’occurrence suivante.':'')}`);
+  $('#ed-form button[type=submit]').textContent='Terminer';
+  $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const r=val(ev.target,'Resultat');err('');if(!r)return err('Le résultat est obligatoire pour terminer une mission.');
+   const c=window.PortailValidation.contexte(m);if(c.needed&&c.state!=='Validée')return err('Cette mission a un valideur : soumettez-la à validation avant de la terminer.');
+   if(await perimee(m))return err('Mission modifiée entre-temps. Actualisez les données.');
+   const upd={Statut:'Terminée',Avancement:100,Resultat:r,MotifAttente:'',ModifieLe:nowIso(),Version:Number(m.Version||1)+1};
+   if(await apply([['UpdateRecord','Missions',m.id,upd],journal('Missions',m.UID,m.id,'Modification',{Statut:[m.Statut,'Terminée'],Resultat:[m.Resultat||'',r]})],'Mission terminée.'))await window.PortailRecurrence.afterClose(m.id);};
  }
  function collabForm(m){
   const deja=new Set([m.ResponsableUID,...H.collabs(m)]);
@@ -145,13 +183,18 @@
   const edit=!!p,gest=edit?H.canPG(p):true,chef=['Chefferie','Coordination'].includes(H.meOpt().profil);
   const x=p||{Type:'Projet annuel',Statut:'En cours',Priorite:'Normale',Visibilite:'Service',EntitePiloteUID:deLEffet(effet),ActionUID:effet?effet.UID:'',ResponsableUID:S.me.uid};
   const fixedResp=!edit&&!chef;
+  const planSel=window.PortailPlan.linkable('Projets')?field('Plan d’action',`<select name="ActionUID">${window.PortailPlan.options(x.ActionUID)}</select>`,'Effet concourant que ce travail alimente.'):'';
   dlg(edit?'Modifier le projet':'Nouveau projet',
-   field('Titre *',text('Titre',x.Titre,true))+(window.PortailPlan.linkable('Projets')?field('Plan d’action',`<select name="ActionUID">${window.PortailPlan.options(x.ActionUID)}</select>`,'Effet concourant que ce travail alimente.'):'')+field('Contexte',area('Contexte',x.Contexte))+field('Objectifs généraux',area('Objectifs',x.Objectifs))+field('Attendus (livrables et résultats)',area('Attendus',x.Attendus))+
-   `<div class="ed-grid">${field('Type',sel('Type',TYPES_P,x.Type))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,''))}
-   ${field('Responsable de projet *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||fixedResp))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Par défaut : responsable',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Aucun',!gest))}
+   (effet?`<p class="contexte">Alimente l’effet : <strong>${esc(window.PortailPlan.nameOf(effet.UID))}</strong></p>`:'')+
+   field('Titre *',text('Titre',x.Titre,true))+
+   (edit?field('Statut',sel('Statut',STATUTS_P,x.Statut))+field('Motif du changement *',area('Motif','')):'')+
+   field('Objectifs',area('Objectifs',x.Objectifs))+field('Attendus (livrables et résultats)',area('Attendus',x.Attendus))+
+   `<div class="ed-grid">${field('Responsable *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||fixedResp))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,'— Choisir —'))}
    ${field('Début',date('DateDebut',x.DateDebut))}${field('Fin prévue',date('DateFin',x.DateFin),'Vide pour une activité permanente.')}</div>`+
-   (edit?`${field('Statut',sel('Statut',STATUTS_P,x.Statut))}${field('Motif du changement de statut',area('Motif',''))}`:'')
+   plusOptions(field('Contexte',area('Contexte',x.Contexte))+planSel+
+   `<div class="ed-grid">${field('Type',sel('Type',TYPES_P,x.Type))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Le responsable',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Aucun',!gest))}${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite))}</div>`)
   );
+  if(edit){const accorde=()=>montre('Motif',val($('#ed-form'),'Statut')!==p.Statut);$('#ed-form').addEventListener('input',accorde);accorde();}
   $('#ed-form').onsubmit=ev=>{ev.preventDefault();saveProjet(p,ev.target,!!effet);};
  }
  async function saveProjet(p,f,depuisPlan){
@@ -195,7 +238,7 @@
  const urlOk=u=>/^https?:\/\/\S+$/i.test(u)||/^file:\/\/\S+$/i.test(u)||/^\\\\[^\\\s]+\\\S+/.test(u);
  function docForm(missionUid,projetUid,defType='Document'){
   const cible=missionUid?(S.pm.Missions.find(m=>m.UID===missionUid)||{}).Intitule:(S.pm.Projets.find(p=>p.UID===projetUid)||{}).Titre;
-  dlg('Ajouter un document ou un lien',`<p>Rattaché à : <strong>${esc(cible||'')}</strong></p>${field('Titre *',text('Titre','',true))}${field('Adresse ou chemin',text('Url','',false),'https://… (Resana, site) ou chemin réseau \\\\serveur\\dossier\\fichier. Le fichier lui-même n’est pas stocké dans le portail.')}
+  dlg('Document ou lien',`<p>Rattaché à : <strong>${esc(cible||'')}</strong></p>${field('Titre *',text('Titre','',true))}${field('Adresse ou chemin',text('Url','',false),'https://… (Resana, site) ou chemin réseau \\\\serveur\\dossier\\fichier. Le fichier lui-même n’est pas stocké dans le portail.')}
    <div class="ed-grid">${field('Source',sel('Source',SOURCES,'Resana'))}${field('Type',sel('Type',TYPES_DOC,defType),defType==='Espace documentaire'?'':'Choisissez « Espace documentaire » pour le dossier où se déposent tous les documents.')}</div>${field('Description',area('Description',''))}${defType==='Espace documentaire'?'':field('Ou déposer un fichier','<input type="file" name="FichierDepose">','Stocké dans le document Grist (10 Mo maximum). Indiquez une adresse, un fichier, ou les deux.')}`);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=n=>val(f,n);err('');
    if(!v('Titre'))return err('Le titre est obligatoire.');
@@ -304,7 +347,7 @@
  /* Services d'écriture partagés avec le circuit de validation (T4). */
  async function freshAll(t){return live?C.rows(await grist.docApi.fetchTable(t)):S.pm[t];}
  async function write(actions){if(live){await grist.docApi.applyUserActions(actions);await H.loadPM();}else demoApply(actions);}
- window.PortailEdition={missionForm,projetForm,dlg,apply,write,journal,field,area,val,err,stamp,nowIso,freshAll,dateOut};
+ window.PortailEdition={options,persons,missionForm,projetForm,dlg,apply,write,journal,field,area,val,err,stamp,nowIso,freshAll,dateOut};
  document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-ed]');if(!b)return;
   const id=Number(b.dataset.id),m=id&&S.pm.Missions.find(x=>x.id===id),p=id&&S.pm.Projets.find(x=>x.id===id);
@@ -312,6 +355,8 @@
    case 'new-mission':return missionForm(null,b.dataset.projet||'');
    case 'new-projet':return projetForm(null);
    case 'edit-mission':return m&&missionForm(m);
+   case 'start':return m&&demarrer(m);
+   case 'finish':return m&&terminerForm(m);
    case 'avancement':return m&&avancementForm(m);
    case 'add-collab':return m&&collabForm(m);
    case 'rm-collab':return m&&retirerCollab(m,b.dataset.uid);

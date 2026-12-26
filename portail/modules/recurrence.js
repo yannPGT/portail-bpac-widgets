@@ -65,9 +65,9 @@
   const h=H(),others=S().pm.Missions.filter(x=>x.SerieUID===m.SerieUID&&x.id!==m.id).sort((a,b)=>isoDay(b.EcheanceInitiale).localeCompare(isoDay(a.EcheanceInitiale)));
   const next=nextDates(m),limit=isoDay(m.RecurrenceFin);
   const intro=!PERIODS[m.Recurrence]?'Récurrence arrêtée : aucune nouvelle occurrence ne sera lancée.':`Périodicité <strong>${esc(m.Recurrence.toLowerCase())}</strong>${limit?' jusqu’au '+h.dFr(limit):''}. ${h.closed(m)?'':next?'La clôture lancera l’occurrence au '+h.dFr(next.end)+'.':'Dernière occurrence de la série.'}`;
-  const button=canLaunch(m)?`<button type="button" data-rec="${m.id}">Lancer l’occurrence suivante</button>`:'';
+  const button=canLaunch(m)?`<button type="button" class="btn-s" data-rec="${m.id}">Lancer l’occurrence suivante</button>`:'';
   const list=others.length?`<ul class="plist">${others.map(x=>`<li><button type="button" class="linklike" data-rec-open="${x.id}">Échéance du ${h.dFr(x.EcheanceInitiale)}</button> · ${esc(x.Statut)}</li>`).join('')}</ul>`:'';
-  return `<section class="panel"><h3>Récurrence${button?`<span class="h3-actions">${button}</span>`:''}</h3><p>${intro}</p>${list}</section>`;
+  return `<section class="panel"><h3><span>Récurrence</span>${button?`<span class="h3-actions">${button}</span>`:''}</h3><p>${intro}</p>${list}</section>`;
  }
  if(typeof document!=='undefined')document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-rec]'),o=ev.target.closest('[data-rec-open]');

@@ -40,13 +40,18 @@
   if(c.state==='Validée')return {motif:'Validée, à clôturer',cls:'tag-run'};
   return null;
  }
+ /* Boutons de la fiche : étapes attendues d'un côté, retours en arrière de l'autre. */
+ function buttons(o){
+  const c=contexte(o),kind=c.mis?'mission':'project',b=a=>[`data-val="${a}" data-kind="${kind}" data-id="${o.id}"`,BUTTONS[a],a],rare=['withdraw','cancel'],l=active()?actions(c):[];
+  return {needed:c.needed,main:l.filter(a=>!rare.includes(a)).map(b),rare:l.filter(a=>rare.includes(a)).map(b)};
+ }
  function panel(o){
   if(!active())return '';
-  const c=contexte(o),h=H(),kind=c.mis?'mission':'project';
-  const intro=!c.validator?'Aucun valideur désigné : la clôture ne requiert pas de validation.':!c.needed?'Le valideur est le responsable : aucune validation distincte n’est requise.':`Valideur : <strong>${esc(h.personne(c.validator))}</strong> · ${esc(c.state||'non soumise')}`;
-  const acts=actions(c).map((a,i)=>`<button type="button" class="${i?'secondary':''}" data-val="${a}" data-kind="${kind}" data-id="${o.id}">${BUTTONS[a]}</button>`).join('');
+  const c=contexte(o),h=H();
+  const intro=!c.validator?'Aucun valideur désigné : la clôture ne requiert pas de validation.':!c.needed?'Le valideur est le responsable : aucune validation distincte n’est requise.':esc(c.state||(c.mis?'Pas encore soumise':'Pas encore soumis'));
+  if(!c.needed&&!c.list.length)return '';
   const log=c.list.length?`<ul class="plist">${c.list.slice().reverse().map(e=>`<li><strong>${esc(e.Decision)}</strong> · ${h.dFr(String(e.Le||'').slice(0,10))} · ${esc(h.personne(e.AuteurUID))}${e.Commentaire?`<br><small>${esc(e.Commentaire)}</small>`:''}</li>`).join('')}</ul>`:'';
-  return `<section class="panel"><h3>Validation${acts?`<span class="h3-actions">${acts}</span>`:''}</h3><p>${intro}</p>${log}</section>`;
+  return `<section class="panel"><h3>Validation</h3><p>${intro}</p>${log}</section>`;
  }
 
  /* ---------- Écriture ---------- */
@@ -69,15 +74,16 @@
  }
 
  const FORMS={
-  submit:{title:'Soumettre à validation',decision:'Soumission',done:'Soumise au valideur.'},
-  approve:{title:'Valider',decision:'Validation',done:'Validation enregistrée.'},
-  return:{title:'Renvoyer pour correction',decision:'Renvoi',done:'Renvoyée au responsable.',required:'Motif du renvoi'},
-  withdraw:{title:'Retirer la soumission',decision:'Retrait',done:'Soumission retirée.'},
-  cancel:{title:'Annuler la validation',decision:'Retrait',done:'Validation annulée.',required:'Motif de l’annulation'}
+  submit:{title:'Soumettre à validation',decision:'Soumission',done:'Soumission enregistrée.',bouton:'Soumettre'},
+  approve:{title:'Valider',decision:'Validation',done:'Validation enregistrée.',bouton:'Valider'},
+  return:{title:'Renvoyer pour correction',decision:'Renvoi',done:'Renvoi enregistré.',bouton:'Renvoyer',required:'Motif du renvoi'},
+  withdraw:{title:'Retirer la soumission',decision:'Retrait',done:'Soumission retirée.',bouton:'Retirer'},
+  cancel:{title:'Annuler la validation',decision:'Retrait',done:'Validation annulée.',bouton:'Annuler la validation',required:'Motif de l’annulation'}
  };
  function form(o,action){
   const f=FORMS[action],mis=isMission(o),askResult=action==='submit'&&mis;
   E().dlg(f.title,`<p><strong>${esc(o.Intitule||o.Titre)}</strong></p>${askResult?E().field('Résultat ou livrable soumis *',E().area('Resultat',o.Resultat),'Indiquez ce qui est soumis, avec la version du document le cas échéant.'):''}${E().field(f.required?f.required+' *':'Commentaire',E().area('Commentaire',''))}`);
+  $('#ed-form button[type=submit]').textContent=f.bouton;
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const el=ev.target,comment=E().val(el,'Commentaire');E().err('');
    if(f.required&&!comment)return E().err(f.required+' : champ obligatoire.');
    const extra=[];
@@ -99,5 +105,5 @@
   return b.dataset.val==='close'?close(o):form(o,b.dataset.val);
  });
 
- window.PortailValidation={history,stateOf,required,actions,contexte,panel,tag:tagHtml,pending};
+ window.PortailValidation={history,stateOf,required,actions,contexte,buttons,panel,tag:tagHtml,pending};
 })();
