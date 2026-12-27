@@ -131,6 +131,19 @@
   const y=$('#pa-period');if(y)y.onchange=()=>{view.periode=y.value;render();};
  }
 
+ /* Synthèse pour l'accueil : plan de l'entité ou, à défaut, du premier niveau supérieur qui en possède un.
+    La période retenue contient l'année en cours ; sinon, la plus récente. */
+ function resumePlan(entite,annee,all){
+  for(let u=String(entite||BUREAU);u.startsWith(BUREAU);u=u.slice(0,u.lastIndexOf(':'))){
+   const miens=all.filter(a=>a.EntiteUID===u&&live_(a)&&a.Periode);if(!miens.length)continue;
+   const periodes=[...new Set(miens.map(a=>a.Periode))].sort().reverse(),couvre=p=>{const [d,f]=periodYears(p);return d<=annee&&annee<=f;};
+   const periode=periodes.find(couvre)||periodes[0],scope=miens.filter(a=>a.Periode===periode);
+   const roots=scope.filter(a=>!a.ParentUID||!scope.some(x=>x.UID===a.ParentUID)).sort(byNumero);
+   return {entite:u,periode,pct:planValue(roots,all)??0,lignes:roots.map(r=>({titre:label(r),pct:value(r,all)??0}))};
+  }
+  return null;
+ }
+
  /* ---------- Saisie ---------- */
  const opt=(l,c)=>l.map(([v,t])=>`<option value="${esc(v)}" ${v===c?'selected':''}>${esc(t)}</option>`).join('');
  function nextNumber(niveau,parent){
@@ -220,5 +233,5 @@
 
  const api={periodFields,periodRead,PERIOD_ERR,BUREAU,view,actions,nom,label,byNumero,services,canEdit,nextNumber,bureauTargets,projetsDe,missionsDe};
 
- window.PortailPlan={api,periodLabel,periodYears,LO,CD,EC,mean,value,planValue,level,linkedToBureau,view:render_,available,linkable,options,nameOf};
+ window.PortailPlan={api,resumePlan,resume:ent=>available()?resumePlan(ent,H().today().getFullYear(),actions()):null,periodLabel,periodYears,LO,CD,EC,mean,value,planValue,level,linkedToBureau,view:render_,available,linkable,options,nameOf};
 })();
