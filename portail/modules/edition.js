@@ -257,7 +257,9 @@
  async function deposer(file){
   if(!live)return ['L',9999];
   const t=await grist.docApi.getAccessToken({readOnly:false}),fd=new FormData();fd.append('upload',file,file.name);
-  const r=await fetch(`${t.baseUrl}/attachments?auth=${encodeURIComponent(t.token)}`,{method:'POST',body:fd});
+  /* Sans cet en-tête, Grist rejette les envois de formulaire venant d'un autre site et le navigateur ne montre que « Failed to fetch ». */
+  const envoi={method:'POST',body:fd,headers:{'X-Requested-With':'XMLHttpRequest'}};
+  const r=await fetch(`${t.baseUrl}/attachments?auth=${encodeURIComponent(t.token)}`,envoi).catch(()=>{throw new Error('le serveur Grist n’a pas accepté l’envoi');});
   if(!r.ok)throw new Error('HTTP '+r.status);const ids=await r.json();if(!ids.length)throw new Error('aucun identifiant reçu');
   return ['L',...ids];
  }
