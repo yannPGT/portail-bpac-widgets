@@ -37,6 +37,11 @@
   const m=String(p||'').match(/(\d{4})(?:\D+(\d{4}))?/),y=m?Number(m[1]):new Date().getFullYear();
   return [y,m?Number(m[2]||y):y+2];
  }
+ /* Part de la période déjà écoulée, en années civiles entières : un repère de lecture, sans effet sur les voyants. */
+ function elapsed(p,jour){
+  const [d,f]=periodYears(p),a=Date.UTC(d,0,1),z=Date.UTC(f+1,0,1),t=Date.parse(jour+'T00:00:00Z');
+  return Math.round(100*Math.min(1,Math.max(0,(t-a)/(z-a))));
+ }
  function periodRead(f){
   const d=Number(f.elements.Debut.value),fin=Number(f.elements.Fin.value);
   return Number.isInteger(d)&&Number.isInteger(fin)&&d>=2000&&fin<=2100&&fin>=d?periodLabel(d,fin):'';
@@ -126,7 +131,7 @@
   const chip=u=>`<button type="button" class="chip" data-pa-entite="${esc(u)}" aria-pressed="${view.entite===u}">${esc(nom(u))}</button>`;
   host.innerHTML=head+`<div class="filters">${periods.length?`<label>Période <select id="pa-period">${periods.map(p=>`<option ${p===view.periode?'selected':''}>${esc(p)}</option>`).join('')}</select></label>`:''}<div class="chips" role="group" aria-label="Niveau">${[BUREAU,...services()].map(chip).join('')}</div></div>
       ${orphans?`<div class="notice" role="status">${H().pl(orphans,'condition décisive reste','conditions décisives restent')} à rattacher à un objectif du bureau.</div>`:''}
-   ${roots.length?`<section class="panel"><div class="pa-head"><h3>Plan ${esc(nom(view.entite))} ${esc(view.periode)}</h3>${light(planValue(roots,all),'pa-big')}${canEdit(view.entite)?`<span class="push h3-actions"><button type="button" class="secondary btn-s" data-pa="new">+ Ligne d’opération</button>${H().menu(['<button type="button" data-pa="periode">Modifier la période</button>'])}</span>`:''}</div><div class="tablewrap"><table class="pa-table"><thead><tr><th>Intitulé</th><th>Responsable</th><th>Échéance</th><th>Progression</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${roots.map(rows).join('')}</tbody></table></div></section>`:`<div class="vide"><p>Aucun plan pour ce niveau${view.periode?' sur '+esc(view.periode):''}.</p>${canEdit(view.entite)?'<button type="button" class="secondary" data-guide="start">Construire pas à pas</button>':''}</div>`}
+   ${roots.length?`<section class="panel"><div class="pa-head"><h3>Plan ${esc(nom(view.entite))} ${esc(view.periode)}</h3>${light(planValue(roots,all),'pa-big')}<span class="pa-temps">Temps écoulé : ${elapsed(view.periode,H().jourCourant())}&nbsp;%</span>${canEdit(view.entite)?`<span class="push h3-actions"><button type="button" class="secondary btn-s" data-pa="new">+ Ligne d’opération</button>${H().menu(['<button type="button" data-pa="periode">Modifier la période</button>'])}</span>`:''}</div><div class="tablewrap"><table class="pa-table"><thead><tr><th>Intitulé</th><th>Responsable</th><th>Échéance</th><th>Progression</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${roots.map(rows).join('')}</tbody></table></div></section>`:`<div class="vide"><p>Aucun plan pour ce niveau${view.periode?' sur '+esc(view.periode):''}.</p>${canEdit(view.entite)?'<button type="button" class="secondary" data-guide="start">Construire pas à pas</button>':''}</div>`}
    ${guide?guide.help:''}<p class="resume">Voyants : rouge sous ${SEUIL_MOYEN}&nbsp;%, orange de ${SEUIL_MOYEN} à ${SEUIL_BON-1}&nbsp;%, vert à partir de ${SEUIL_BON}&nbsp;%.</p>`;
   const y=$('#pa-period');if(y)y.onchange=()=>{view.periode=y.value;render();};
  }
@@ -233,5 +238,5 @@
 
  const api={periodFields,periodRead,PERIOD_ERR,BUREAU,view,actions,nom,label,byNumero,services,canEdit,nextNumber,bureauTargets,projetsDe,missionsDe};
 
- window.PortailPlan={api,resumePlan,resume:ent=>available()?resumePlan(ent,H().today().getFullYear(),actions()):null,periodLabel,periodYears,LO,CD,EC,mean,value,planValue,level,linkedToBureau,view:render_,available,linkable,options,nameOf};
+ window.PortailPlan={api,resumePlan,resume:ent=>available()?resumePlan(ent,H().today().getFullYear(),actions()):null,periodLabel,periodYears,elapsed,LO,CD,EC,mean,value,planValue,level,linkedToBureau,view:render_,available,linkable,options,nameOf};
 })();

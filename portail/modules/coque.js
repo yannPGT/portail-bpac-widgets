@@ -15,7 +15,7 @@
   if((tab==='organisation'&&!nat)||(tab==='updates'&&!gere()))tab='directory';
   const sec=SECTION[tab]||'home';
   document.querySelectorAll('[data-section]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.section===sec)));
-  $('#my-territory').hidden=sec!=='annuaire';
+  $('#my-territory').hidden=sec!=='annuaire';$('#rechercher').hidden=!window.PortailTravaux.state.ready;
   $('#notice').hidden=true;
   $('#mode').textContent=live?'Connecté':'Démonstration';
   if(sec==='home'){window.PortailDashboard.view();return;}
@@ -83,6 +83,16 @@
  function accorder(racine){const w=document.createTreeWalker(racine,NodeFilter.SHOW_TEXT);while(w.nextNode()){const n=w.currentNode;if(n.data.includes('(s)')){const t=accorde(n.data);if(t!==n.data)n.data=t;}}}
  const obs=new MutationObserver(l=>l.forEach(m=>{if(m.target.id!=='view'||SECTION[tab]==='annuaire')accorder(m.target);}));
  ['view','dialog-title','dialog-body','message'].forEach(id=>{const el=document.getElementById(id);if(el)obs.observe(el,{childList:true,subtree:true});});
+ /* Retour sur la page après une absence : les données sont relues, sauf pendant une saisie. L'heure de lecture reste consultable. */
+ const PEREMPTION=5*60000;let relit=false;
+ const heure=()=>{const l=S().luLe,p=$('#lu-le');if(p)p.textContent=l?'Données lues à '+l.toLocaleTimeString('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'}):'';};
+ const occupe=()=>$('#modal').open||relit||/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||'');
+ async function rafraichir(){
+  if(!live||document.hidden||occupe()||!S().luLe||Date.now()-S().luLe.getTime()<PEREMPTION)return;
+  relit=true;try{await load();if(!$('#modal').open)render();}catch(e){say('Actualisation automatique impossible : '+(e.message||e));}finally{relit=false;}
+ }
+ document.addEventListener('visibilitychange',rafraichir);window.addEventListener('focus',rafraichir);
+ const avecHeure=render;render=function(){avecHeure();heure();};
  document.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>{const s=b.dataset.section;if(SECTION[tab]!==s){tab=s==='home'?'home':s==='travaux'?'missions':s==='plan'?'plan':s==='planning'?'planning':s==='apps'?'apps':'directory';}window.PortailTravaux.state.sel=null;render();});
  render();
 })();

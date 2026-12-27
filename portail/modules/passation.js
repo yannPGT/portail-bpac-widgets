@@ -24,7 +24,7 @@
  function sources(){
   const h=H(),pm=S().pm,j=v=>h.jourDe(v),ms=pm.Missions.filter(m=>!h.closed(m)),ps=pm.Projets.filter(p=>!['Terminé','Archivé'].includes(p.Statut));
   const respJalon=x=>{const o=x.MissionUID?ms.find(m=>m.UID===x.MissionUID):ps.find(p=>p.UID===x.ProjetUID);return o?o.ResponsableUID:'';};
-  return {missions:ms.map(m=>({...m,jour:j(m.EcheanceCourante),collabs:h.collabs(m)})),projets:ps.map(p=>({...p,jour:j(p.DateFin)})),jalons:pm.Jalons.filter(x=>x.Etat!=='Atteint').map(x=>({...x,jour:j(x.Echeance),ResponsableUID:respJalon(x)})),
+  return {missions:ms.map(m=>({...m,jour:j(m.EcheanceCourante),collabs:h.collabs(m)})),projets:ps.map(p=>({...p,jour:j(p.DateFin)})),jalons:pm.Jalons.filter(x=>!['Atteint','Abandonné'].includes(x.Etat)).map(x=>({...x,jour:j(x.Echeance),ResponsableUID:respJalon(x)})),
    avis:(pm.Avis||[]).filter(window.PortailAvis.enAttente).map(a=>({...a,jour:j(a.Echeance)})),taches:ms.flatMap(m=>window.PortailTaches.ouvertesDe(m).map(t=>({titre:t.titre,personne:t.personne||m.ResponsableUID,jour:t.echeance||''})))};
  }
  const de=(uid,debut,fin)=>engagements(uid,debut,fin,sources());

@@ -608,3 +608,16 @@ nav.sub{margin-bottom:16px}
 .al-g+.al-g{margin-top:22px}.al-g h3{margin:0 0 6px;font-size:16px}.al-g h3 small{color:var(--muted)}.al-g p{margin:0 0 2px}.al-g .linklike{text-align:left;min-height:24px}
 .engagements{margin:0 0 14px;padding:9px 12px;background:var(--panel);border-radius:6px}.engagements summary{cursor:pointer;font-weight:500;min-height:24px}.engagements ul{margin:6px 0;padding-left:18px}.engagements p{margin:0}
 @media(max-width:600px){.point{flex-direction:column;align-items:stretch}.site-bar .tools #reload{padding:6px 8px}}
+
+/* V0.42 : recherche, point de situation, exports, jalons, réattribution, actualisation */
+#rechercher{display:inline-flex;align-items:center;min-height:36px}#rechercher[hidden]{display:none}
+.rech input{width:100%}.rech h3{font-size:14px;margin:16px 0 4px}.rech h3 small,.rech .res small{color:var(--muted)}.rech ul{list-style:none;margin:0;padding:0}
+.rech .res{display:block;width:100%;text-align:left;background:#fff;color:var(--ink);border:0;border-top:1px solid var(--line);border-radius:0;padding:9px 6px}.rech .res:hover:not(:disabled){background:var(--tint);filter:none}.rech .res strong{display:block;font-weight:500;color:var(--blue)}
+.ed-form .coche{display:flex;align-items:center;gap:10px;font-weight:400;min-height:32px;cursor:pointer}.coche input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--blue)}
+.page-head [data-situation]+[data-ed]{margin-left:0}
+.jal li{display:flex;align-items:center;justify-content:space-between;gap:8px}.jal p{margin:0}.charge-bar{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;margin-bottom:14px}.charge-bar .charge-note{margin:0;flex:1 1 320px}.pa-temps{color:var(--muted);font-size:14px}
+.plus .periode{display:inline-flex;align-items:center;gap:8px;font-size:14px;margin:0}.plus .periode input{width:auto;padding:6px 8px}
+#lu-le:not(:empty):before{content:"· "}
+#org-libres label{max-width:420px;display:block}
+@media(max-width:600px){.site-bar nav.main{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible;-webkit-mask-image:none;mask-image:none;gap:0}.site-bar nav.main button{min-height:40px;font-size:14px;padding:0 2px}.page-head [data-situation]{margin-left:0}.site-bar .tools button{min-height:36px}}
+@media print{@page{margin:12mm}body.print-planning header,body.print-planning footer,body.print-planning .page-head,body.print-planning .bar button,body.print-planning .bar select,body.print-planning #message,body.print-planning #notice{display:none!important}body.print-planning .plan-abs{overflow:visible}body.print-planning .planning{min-width:0;font-size:9px}body.print-planning *{-webkit-print-color-adjust:exact;print-color-adjust:exact}body.print-planning .planning tr>th:first-child{width:120px;position:static}}

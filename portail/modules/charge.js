@@ -47,7 +47,7 @@
  function view(){
   const r=racine(),l=groupes(presentes(),fullData.Entites||[],S().pm.Missions,r,outils());
   const portee=r===BUREAU?'':' Seules les missions que vous pouvez consulter sont comptées : celles d’autres services et les missions restreintes peuvent manquer.';
-  return `<p class="muted charge-note">Missions ouvertes par personne. Un nombre de missions n’est pas un temps de travail.${portee}</p>${l.length?tableau(l):'<section class="panel"><p class="empty">Aucune personne active dans ce service.</p></section>'}`;
+  return `<div class="charge-bar"><p class="muted charge-note">Missions ouvertes par personne. Un nombre de missions n’est pas un temps de travail.${portee}</p><button type="button" class="secondary" data-jalon="reattribuer">Réattribuer des travaux</button></div>${l.length?tableau(l):'<section class="panel"><p class="empty">Aucune personne active dans ce service.</p></section>'}`;
  }
  /* Formulaire de mission : rappel de la charge du responsable choisi, si elle est visible pour le compte. */
  function indice(select){

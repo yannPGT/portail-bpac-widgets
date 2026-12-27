@@ -100,7 +100,7 @@
   const pEnCours=P.filter(x=>x.Statut==='En cours');
   const nat=typeof isNational==='function'&&isNational(),anomalies=nat?(fullData.Entites||[]).filter(e=>e.Cycle||e.ControleOrganisation).length:0;
   const me=S.me,qui=me.options[0],who=me.options.length>1?`<label class="who">Voir en tant que<select id="me-select">${me.options.map(o=>`<option value="${esc(o.uid)}" ${o.uid===me.uid?'selected':''}>${esc(o.label)}${o.profil?' · '+esc(o.profil):''}</option>`).join('')}</select></label>`:'';
-  $('#view').innerHTML=`<div class="page-head"><div><h2>Tableau de bord</h2><p>${H.today().toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'full'})}${!who&&qui?' · '+esc(qui.label):''}</p></div>${who}${H.canCreate()?'<button type="button" class="push" data-ed="new-mission">+ Nouvelle mission</button>':''}</div>
+  $('#view').innerHTML=`<div class="page-head"><div><h2>Tableau de bord</h2><p>${H.today().toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'full'})}${!who&&qui?' · '+esc(qui.label):''}</p></div>${who}${me.uid?'<button type="button" class="secondary push" data-situation>Point de situation</button>':''}${H.canCreate()?`<button type="button" class="${me.uid?'':'push'}" data-ed="new-mission">+ Nouvelle mission</button>`:''}</div>
   ${S.error?`<div class="notice" role="alert">${esc(S.error)}</div>`:''}${me.error?`<div class="notice" role="status">${esc(me.error)}</div>`:''}${anomalies?`<div class="notice" id="org-indicator"><strong>${anomalies}</strong> entité(s) présentent une anomalie d’organisation : consulter l’onglet Annuaire, rubrique Organisation.</div>`:''}
   <div class="accueil">
    <div class="kpis" role="group" aria-label="Indicateurs">${kpi(pEnCours.length,H.pl(pEnCours.length,'Projet en cours','Projets en cours').replace(/^\d+ /,''),P.length>pEnCours.length?'sur '+P.length:'','','projets')}${kpi(open.length,H.pl(open.length,'Mission ouverte','Missions ouvertes').replace(/^\d+ /,''),bientot?'dont '+bientot+' sous 7 jours':'','','ouvertes')}${kpi(late.length,'En retard','',late.length?'kpi-late':'kpi-none','retard')}${kpi(none.length,'Sans échéance','','kpi-none','sans')}</div>
@@ -121,5 +121,5 @@
   document.querySelectorAll('[data-pm-fiche-projet]').forEach(b=>b.onclick=go(()=>{S.sel={t:'P',id:Number(b.dataset.pmFicheProjet)};tab='projets';}));
   const sel=$('#me-select');if(sel)sel.onchange=ev=>{S.me.uid=ev.target.value;render();};
  }
- window.PortailDashboard={view,aTraiter};
+ window.PortailDashboard={perimetre,perimetres,dansM,dansP,view,aTraiter};
 })();

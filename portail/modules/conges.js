@@ -5,6 +5,7 @@
  'use strict';
  const R=window.PortailCongesRegles,BUREAU='E:DGSCGC:BPAC',CHEF="Responsable d'entité",EXCEPTIONNELLE='Absence exceptionnelle';
  const T=()=>window.PortailTravaux,H=()=>T().helpers,S=()=>T().state,E=()=>window.PortailEdition;
+ const X=(k,t)=>window.PortailExports.bouton(k,t);
  const vue={onglet:'planning',mois:'',service:'',annee:0};
  const isoDay=v=>v===null||v===undefined||v===''?'':typeof v==='number'?new Date(v*1000).toISOString().slice(0,10):String(v).slice(0,10);
  const aujourdhui=()=>H().today().toLocaleDateString('fr-CA');
@@ -149,7 +150,7 @@
   const j=aujourdhui();vue.mois=vue.mois||j.slice(0,7);vue.annee=vue.annee||Number(j.slice(0,4));
   const n=valideur()?aDecider().length:0,moi=!!circuit(),onglets=[['planning','Planning'],...(moi?[['mes','Mes demandes']]:[]),...(valideur()?[['valider','À valider'+(n?` <small>${n}</small>`:'')],['suivi','Suivi']]:[])];
   if(!onglets.some(o=>o[0]===vue.onglet))vue.onglet='planning';
-  $('#view').innerHTML=`<div class="page-head"><h2>Planning</h2><div class="seg" role="group" aria-label="Affichage">${onglets.map(([k,t])=>`<button type="button" data-conge="onglet" data-k="${k}" aria-pressed="${k===vue.onglet}">${t}</button>`).join('')}</div>${moi?'<button type="button" class="push" data-conge="nouvelle">+ Nouvelle demande</button>':''}</div>${S().me.error?`<div class="notice" role="status">${esc(S().me.error)}</div>`:''}
+  $('#view').innerHTML=`<div class="page-head"><h2>Planning</h2><div class="seg" role="group" aria-label="Affichage">${onglets.map(([k,t])=>`<button type="button" data-conge="onglet" data-k="${k}" aria-pressed="${k===vue.onglet}">${t}</button>`).join('')}</div>${H().menu([...(vue.onglet==='planning'?[X('imprimer-planning','Imprimer le planning')]:[]),...(moi?[X('agenda-absences','Exporter mes absences (agenda)')]:[]),...(vue.onglet==='suivi'?[X('suivi-conges','Exporter le suivi (tableur)')]:[])],'Exporter ou imprimer')}${moi?'<button type="button" class="push" data-conge="nouvelle">+ Nouvelle demande</button>':''}</div>${S().me.error?`<div class="notice" role="status">${esc(S().me.error)}</div>`:''}
   ${({planning,mes:mesDemandes,valider,suivi})[vue.onglet]()}`;
   const sv=$('#cg-service'),an=$('#cg-annee');if(sv)sv.onchange=()=>{vue.service=sv.value;render();};if(an)an.onchange=()=>{vue.annee=Number(an.value);render();};
   const auj=document.querySelector('.planning thead .auj'),zone=$('.plan-abs');if(auj&&zone)zone.scrollLeft=Math.max(0,auj.offsetLeft-zone.clientWidth/2);
@@ -296,5 +297,8 @@
   if(k==='retirer'&&confirm('Annuler cette absence de '+H().personne(a.PersonneUID)+' ?'))return changer(a,{Statut:'Annulée'},'Absence annulée.');
  });
 
- window.PortailConges={view,accueil,attentes,disponible,absences,lisible,periode,membresActifs};
+ /* Absences confirmées, hors télétravail, avec le service de la personne ; le type n'est pas transmis. */
+ const confirmees=()=>{const m=new Map(membresActifs().map(p=>[p.uid,p.ent]));return absences().filter(a=>R.confirmee(a)&&!R.estTT(a)&&m.has(a.PersonneUID)).map(({UID,PersonneUID,Debut,Fin,DebutPeriode,FinPeriode})=>({UID,PersonneUID,Debut,Fin,DebutPeriode,FinPeriode,ent:m.get(PersonneUID)}));};
+ const suiviDonnees=()=>{const l=absences(),ag=agents(),v=x=>x===null?'':String(x).replace('.',',');return {annee:vue.annee,lignes:services(membresActifs().filter(p=>ag.has(p.uid))).flatMap(g=>g.l.map(p=>[g.titre,p.nom,...solde(p.uid,l).flatMap(s=>[v(s.valide),v(s.attente),v(s.q)])]))};};
+ window.PortailConges={confirmees,suiviDonnees,view,accueil,attentes,disponible,absences,lisible,periode,membresActifs};
 })();

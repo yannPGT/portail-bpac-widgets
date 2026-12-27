@@ -28,7 +28,7 @@
  function demoApply(actions){actions.forEach(([op,t,id,f])=>{const tbl=S.pm[t];if(!tbl)return;if(op==='AddRecord')tbl.push({id:Math.max(0,...tbl.map(r=>r.id))+1,...f});else if(op==='UpdateRecord')Object.assign(tbl.find(r=>r.id===id),f);else if(op==='RemoveRecord')tbl.splice(tbl.findIndex(r=>r.id===id),1);});}
  async function apply(actions,msg){
   if(busy)return false;busy=true;document.querySelectorAll('#modal button').forEach(b=>b.disabled=true);
-  try{if(live){await grist.docApi.applyUserActions(actions);await H.loadPM();}else demoApply(actions);
+  try{if(live){await grist.docApi.applyUserActions(actions);await H.relire(actions);}else demoApply(actions);
    $('#modal').close();say((live?'':'Simulation : ')+msg);render();return true;}
   catch(e){const refus='Enregistrement refusé : '+(e.message||e)+'. Aucune modification n’a été enregistrée.';if($('#modal').open)err(refus);else say(refus);return false;}
   finally{busy=false;document.querySelectorAll('#modal button').forEach(b=>b.disabled=false);}
@@ -299,7 +299,7 @@
  async function retirerDoc(d){
   if(!confirm('Retirer « '+(d.Titre||d.Url)+' » ? Le fichier source n’est pas supprimé.'))return;
   if(busy)return;busy=true;try{const acts=[['RemoveRecord','Documents',d.id],journal(d.MissionUID?'Missions':'Projets',d.MissionUID||d.ProjetUID,0,'Document retiré',{Titre:d.Titre})];
-   if(live){await grist.docApi.applyUserActions(acts);await H.loadPM();}else demoApply(acts);say('Document retiré.');render();}
+   if(live){await grist.docApi.applyUserActions(acts);await H.relire(acts);}else demoApply(acts);say('Document retiré.');render();}
   catch(e){say('Retrait refusé : '+(e.message||e));}finally{busy=false;}
  }
 
@@ -337,7 +337,7 @@
  async function retirerSection(s){
   if(!confirm('Supprimer la section « '+(s.Titre||'')+' » ? Les points d’étape déjà figés ne sont pas modifiés.'))return;
   if(busy)return;busy=true;try{const acts=[['RemoveRecord','NoteSections',s.id],journal(s.MissionUID?'Missions':'Projets',s.MissionUID||s.ProjetUID,0,'Section de note supprimée',{Titre:s.Titre})];
-   if(live){await grist.docApi.applyUserActions(acts);await H.loadPM();}else demoApply(acts);$('#modal').close();say('Section supprimée.');render();}
+   if(live){await grist.docApi.applyUserActions(acts);await H.relire(acts);}else demoApply(acts);$('#modal').close();say('Section supprimée.');render();}
   catch(e){say('Suppression refusée : '+(e.message||e));}finally{busy=false;}
  }
  /* Rendu au format note de la charte DGSCGC (noir sur blanc). Le même rendu sert à la note courante et aux points figés. */
@@ -376,7 +376,7 @@
  }
  /* Services d'écriture partagés avec le circuit de validation (T4). */
  async function freshAll(t){return live?C.rows(await grist.docApi.fetchTable(t)):S.pm[t];}
- async function write(actions){if(live){await grist.docApi.applyUserActions(actions);await H.loadPM();}else demoApply(actions);}
+ async function write(actions){if(live){await grist.docApi.applyUserActions(actions);await H.relire(actions);}else demoApply(actions);}
  window.PortailEdition={options,persons,missionForm,projetForm,dlg,apply,write,journal,field,area,val,err,stamp,nowIso,freshAll,dateOut,afficheNote};
  document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-ed]');if(!b)return;
