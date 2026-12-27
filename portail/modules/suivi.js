@@ -6,6 +6,7 @@
  /* Ces actions sont décrites par leurs tables d'origine : les reprendre du journal les doublerait. */
  const REPRISES=['Avis demandé','Avis rendu','Demande d’avis annulée','Soumission','Validation','Renvoi','Retrait'];
  const CHAMPS={Intitule:'intitulé',Titre:'titre',Attendus:'attendus',Contexte:'contexte',Objectifs:'objectifs',Priorite:'priorité',Visibilite:'visibilité',ResponsableUID:'responsable',SuperviseurUID:'superviseur',ValideurUID:'valideur',EntitePiloteUID:'service pilote',DateDebut:'début',DateFin:'fin prévue',EcheanceCourante:'échéance',ProjetUID:'projet',ActionUID:'plan d’action',Resultat:'résultat',Avancement:'avancement',MotifAttente:'motif d’attente',Origine:'origine',Type:'type',Recurrence:'récurrence',RecurrenceFin:'fin de récurrence'};
+ const TACHES={'Tâches ajoutées':'a ajouté des tâches','Tâche terminée':'a terminé la tâche','Tâche rouverte':'a rouvert la tâche','Tâche modifiée':'a modifié la tâche','Tâche retirée':'a retiré la tâche'};
  const VISIBLES=8;
 
  const isMission=o=>o.Titre===undefined;
@@ -27,6 +28,7 @@
   }
   if(a==='Collaborateur ajouté')return t('a désigné '+h.personne(d.PersonneUID)+' comme collaborateur');
   if(a==='Collaborateur retiré')return t('a retiré '+h.personne(d.PersonneUID)+' des collaborateurs');
+  if(TACHES[a])return t(TACHES[a]+' : '+d.Objet);
   const sujet=d.Titre||d.Section||d.Objet;
   return t(a.charAt(0).toLowerCase()+a.slice(1)+(sujet?' : '+sujet:''));
  }

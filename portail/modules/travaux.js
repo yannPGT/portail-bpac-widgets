@@ -232,10 +232,11 @@
   const ech=dFr(m.EcheanceCourante),init=toDate(m.EcheanceInitiale)?dFr(m.EcheanceInitiale):'';
   const col=listeCollab(collabs(m),ed,'rm-collab',m.id);
   return `${fil()}<div class="page-head"><div><h2>${esc(m.Intitule)}</h2><p>${esc(ref(m,'M'))} · ${p?`<button type="button" class="linklike" data-pm-projet="${p.id}">${esc(p.Titre)}</button>`:'Mission ponctuelle'}</p></div><div class="tags">${etat(m)}</div></div>
-  ${barre(prim,ed?[...(ouverte?[[`data-ed="avancement" ${id}`,'Avancement']]:[]),[`data-ed="edit-mission" ${id}`,'Modifier']]:[],[...(ed?[[`data-ed="add-collab" ${id}`,'Ajouter un collaborateur']]:[]),...v.rare])}
+  ${barre(prim,ed?[...(ouverte?[[`data-ed="avancement" ${id}`,'Avancement']]:[]),[`data-ed="edit-mission" ${id}`,'Modifier']]:[],[...(window.PortailTaches.proposable(m)?[[`data-tache="ajouter" ${id}`,'Ajouter des tâches']]:[]),...(ed?[[`data-ed="add-collab" ${id}`,'Ajouter un collaborateur']]:[]),...v.rare])}
   ${window.PortailSuivi.bandeau(m)}
   <div class="fiche"><div>
   <section class="panel"><h3>Contenu</h3>${para('Attendus',m.Attendus)+para('Contexte',m.Contexte)+para('Motif d’attente',m.MotifAttente)+para('Résultat',m.Resultat)||'<p class="empty">À compléter avec « Modifier ».</p>'}</section>
+  ${window.PortailTaches.panel(m)}
   ${window.PortailRecurrence.panel(m)}
   ${window.PortailAvis.panel(m)}
   ${window.PortailSuivi.panel(m)}

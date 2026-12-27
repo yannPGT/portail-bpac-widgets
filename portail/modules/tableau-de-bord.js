@@ -43,8 +43,8 @@
    if(v)return decisions.push({o:m,rang:0,...v});
    if(a)return decisions.push({o:m,...a});
    if(!H.isMineM(m))return;
-   const s=situation(m),resp=m.ResponsableUID===meUid();
-   missions.push({o:m,...s,...(s.rang===3&&/^En attente/.test(m.Statut)&&resp?{motif:'À relancer',cls:'tag-wait'}:{}),note:resp?'':H.rolesDe(m,meUid()).join(', ')});
+   const s=situation(m),resp=m.ResponsableUID===meUid(),r=window.PortailTaches.rappel(m),urgente=r&&r.alerte&&r.alerte.rang<s.rang?r.alerte:{};
+   missions.push({o:m,...s,...(s.rang===3&&/^En attente/.test(m.Statut)&&resp?{motif:'À relancer',cls:'tag-wait'}:{}),...urgente,note:[resp?'':H.rolesDe(m,meUid()).join(', '),r?r.note:''].filter(Boolean).join(' · ')});
   });
   S.pm.Projets.forEach(p=>{const v=window.PortailValidation.pending(p)||window.PortailAvis.pending(p);if(v)decisions.push({o:p,rang:0,...v,note:'Projet'});});
   const tri=(a,b)=>a.rang-b.rang||H.compact(a.o,b.o);

@@ -550,3 +550,10 @@ nav.sub{margin-bottom:16px}
 .picto{box-sizing:border-box;padding:6px;border-radius:9px;background:var(--blue);fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .picto.temp{background:#fff;stroke:var(--blue);border:1.5px solid var(--blue);padding:4.5px}
 @media(max-width:600px){.tuiles{grid-template-columns:1fr;gap:8px}.tuile{min-height:64px;padding:10px 14px}}
+
+/* V0.35 : tâches facultatives d'une mission */
+.taches{list-style:none;padding:0;margin:0}.taches li{display:flex;align-items:center;gap:6px 12px;padding:8px 0;border-top:1px solid var(--line)}.taches li:first-child{border:0}
+.taches label{flex:1;min-width:0;display:flex;align-items:center;gap:10px;margin:0;min-height:28px;font-weight:400;cursor:pointer;overflow-wrap:anywhere}.taches label span{min-width:0}
+.taches input{width:20px;height:20px;min-height:0;flex:none;margin:0;accent-color:var(--blue)}
+.tache-i{color:var(--muted);font-size:14px;text-align:right}.taches .faite label span{text-decoration:line-through;color:var(--muted)}
+@media(max-width:600px){.taches li{flex-wrap:wrap}.taches label{flex-basis:calc(100% - 60px)}.tache-i{order:3;flex-basis:100%;text-align:left;padding-left:30px}.tache-i:empty{display:none}}

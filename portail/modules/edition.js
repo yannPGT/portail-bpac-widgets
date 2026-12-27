@@ -156,7 +156,8 @@
   await apply([['UpdateRecord','Missions',m.id,upd],journal('Missions',m.UID,m.id,'Démarrage',{Statut:[m.Statut,'En cours']})],'Mission démarrée.');
  }
  function terminerForm(m){
-  dlg('Terminer la mission',`<p><strong>${esc(m.Intitule)}</strong></p>${field('Résultat obtenu *',area('Resultat',m.Resultat),m.Recurrence?'La clôture lancera l’occurrence suivante.':'')}`);
+  const restantes=window.PortailTaches.nombreOuvertes(m);
+  dlg('Terminer la mission',`<p><strong>${esc(m.Intitule)}</strong></p>${field('Résultat obtenu *',area('Resultat',m.Resultat),m.Recurrence?'La clôture lancera l’occurrence suivante.':'')}${restantes?`<p class="muted">${H.pl(restantes,'tâche reste ouverte','tâches restent ouvertes')} : cela n’empêche pas la clôture.</p>`:''}`);
   $('#ed-form button[type=submit]').textContent='Terminer';
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const r=val(ev.target,'Resultat');err('');if(!r)return err('Le résultat est obligatoire pour terminer une mission.');
    const c=window.PortailValidation.contexte(m);if(c.needed&&c.state!=='Validée')return err('Cette mission a un valideur : soumettez-la à validation avant de la terminer.');

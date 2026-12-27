@@ -44,6 +44,7 @@
   Object.assign(fields,{UID:uid,Statut:'À engager',Avancement:0,MotifAttente:'',Resultat:'',CreeLe:now,ModifieLe:now,Version:1,
    DateDebut:E().dateOut(d.start),EcheanceInitiale:E().dateOut(d.end),EcheanceCourante:E().dateOut(d.end),
    SerieAncre:E().dateOut(isoDay(m.SerieAncre)||isoDay(m.EcheanceInitiale)),RecurrenceFin:E().dateOut(isoDay(m.RecurrenceFin))});
+  const taches=window.PortailTaches.reconduites(m.Taches);if(taches)fields.Taches=taches;
   try{await E().write([['AddRecord','Missions',null,fields],E().journal('Missions',uid,0,'Occurrence suivante lancée',{Precedente:m.UID,Echeance:d.end})]);}
   catch(e){say('Occurrence suivante non créée : '+(e.message||e)+'. Un profil habilité peut la lancer depuis la mission close.');return false;}
   await copyCollaborators(m.UID,uid);
