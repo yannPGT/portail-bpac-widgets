@@ -6,7 +6,7 @@
  const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
  const state={missing:new Set(),pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
   me:{options:[],uid:'',error:'',loaded:false},
-  m:{q:'',statut:'',scope:'tous',vue:'ouvertes',projet:'',service:'',personne:'',pres:'liste'},p:{q:'',statut:'',scope:'tous',service:'',pres:'liste'}};
+  m:{q:'',statut:'',scope:'tous',vue:'ouvertes',projet:'',service:'',personne:'',role:'',pres:'liste'},p:{q:'',statut:'',scope:'tous',service:'',pres:'liste'}};
  const fmtDay=new Intl.DateTimeFormat('fr-CA',{timeZone:TZ});
  const toDate=v=>{if(v===null||v===undefined||v==='')return null;if(typeof v==='number')return new Date(v*1000);const d=new Date(String(v).slice(0,10)+'T00:00:00');return isNaN(d)?null:d;};
  const dFr=v=>{const d=toDate(v);return d?d.toLocaleDateString('fr-FR',{timeZone:TZ}):'—';};
@@ -35,7 +35,8 @@
  const listIds=l=>(Array.isArray(l)?l:[]).filter(x=>typeof x==='number');
  async function loadMe(){
   const me=state.me;me.error='';
-  if(!live){const ids=[...new Set(state.pm.Missions.map(m=>m.ResponsableUID).filter(Boolean))];me.options=ids.map((u,i)=>({uid:u,label:personne(u),profil:i===0?'Chefferie':'Collaborateur',perm:null}));}
+  if(!live){const ids=[...new Set(state.pm.Missions.map(m=>m.ResponsableUID).filter(Boolean))];const fonction=u=>((fullData.Personnes||[]).find(p=>p.UID===u)||{}).Fonction||'';
+   me.options=ids.map((u,i)=>({uid:u,label:personne(u),profil:i===0||/chef de bureau/i.test(fonction(u))?'Chefferie':/^Chef /.test(fonction(u))?"Responsable d'entité":'Collaborateur',perm:null}));}
   else{
    try{const rows=C.rows(await grist.docApi.fetchTable('Habilitations'));me.options=rows.filter(r=>r.PersonneUID).map(r=>({uid:r.PersonneUID,label:r.CourrielCompte||personne(r.PersonneUID),profil:r.ProfilPortail||'',perm:{ME:new Set(listIds(r.MissionsEdition)),MG:new Set(listIds(r.MissionsGestion)),PE:new Set(listIds(r.ProjetsEdition)),PG:new Set(listIds(r.ProjetsGestion)),entUid:r.EntiteUIDCompte||''}}));
     if(!me.options.length)me.error='Votre compte n’est relié à aucune personne de l’annuaire : « mes missions » est indisponible.';}
@@ -136,10 +137,10 @@
   return `<div class="tablewrap"><table class="rtable rows travaux"><thead><tr><th>Mission</th><th>État</th><th>Avancement</th><th>Échéance</th><th>Responsable</th></tr></thead><tbody>${ms.map(m=>{const p=byUid('Projets',m.ProjetUID);return `<tr><td><button class="linklike strong" data-pm-mission="${m.id}">${esc(m.Intitule)}</button><small>${esc(ref(m,'M'))}${withProject?' · '+(p?esc(p.Titre):'Mission ponctuelle'):''}</small></td><td>${etat(m)}</td><td>${miniM(m)}</td><td>${dFr(m.EcheanceCourante)}</td><td>${esc(personne(m.ResponsableUID))}<small>${esc(entite(m.EntitePiloteUID))}</small></td></tr>`;}).join('')}</tbody></table></div>`;
  }
  function head(){
-  const nP=state.pm.Projets.length,nM=state.pm.Missions.length,mis=tab==='missions';
-  return `<div class="page-head"><h2>Travaux</h2><div class="seg" role="group" aria-label="Affichage"><button type="button" data-pm-view="missions" aria-pressed="${mis}">Missions <small>${nM}</small></button><button type="button" data-pm-view="projets" aria-pressed="${!mis}">Projets <small>${nP}</small></button></div>${canCreate()?`<button type="button" class="push" data-ed="${mis?'new-mission':'new-projet'}">${mis?'+ Nouvelle mission':'+ Nouveau projet'}</button>`:''}</div>${state.error?`<div class="notice" role="alert">${esc(state.error)}</div>`:''}`;
+  const nP=state.pm.Projets.length,nM=state.pm.Missions.length,charge=tab==='charge',mis=tab!=='projets',peutCharge=window.PortailCharge.visible();
+  return `<div class="page-head"><h2>Travaux</h2><div class="seg" role="group" aria-label="Affichage"><button type="button" data-pm-view="missions" aria-pressed="${mis&&!charge}">Missions <small>${nM}</small></button><button type="button" data-pm-view="projets" aria-pressed="${!mis}">Projets <small>${nP}</small></button>${peutCharge?`<button type="button" data-pm-view="charge" aria-pressed="${charge}">Charge</button>`:''}</div>${canCreate()?`<button type="button" class="push" data-ed="${mis?'new-mission':'new-projet'}">${mis?'+ Nouvelle mission':'+ Nouveau projet'}</button>`:''}</div>${state.error?`<div class="notice" role="alert">${esc(state.error)}</div>`:''}`;
  }
- const FILTRES_M={q:'',statut:'',scope:'tous',vue:'ouvertes',projet:'',service:'',personne:''},FILTRES_P={q:'',statut:'',scope:'tous',service:''};
+ const FILTRES_M={q:'',statut:'',scope:'tous',vue:'ouvertes',projet:'',service:'',personne:'',role:''},FILTRES_P={q:'',statut:'',scope:'tous',service:''};
  const filtre=(f,base)=>Object.keys(base).some(k=>f[k]!==base[k]);
  const bilan=(n,un,plusieurs,actif)=>`<p class="resume" role="status">${n?pl(n,un,plusieurs):''}${actif&&n?` · <button type="button" class="linklike" data-pm-reset>Réinitialiser les filtres</button>`:''}</p>`;
  const vide=(quoi,actif)=>`<div class="vide"><p>${actif?'Aucun résultat pour ces filtres.':quoi}</p>${actif?'<button type="button" class="secondary" data-pm-reset>Réinitialiser les filtres</button>':''}</div>`;
@@ -179,10 +180,10 @@
  }
  function missionsView(){
   const f=state.m,q=C.norm(f.q||''),proj=f.projet&&byUid('Projets',f.projet);
-  const rows=state.pm.Missions.filter(m=>(!f.statut||m.Statut===f.statut)&&(!f.projet||m.ProjetUID===f.projet)&&(!f.service||m.EntitePiloteUID===f.service)&&(!f.personne||concernes(m).includes(f.personne))&&(f.scope==='tous'||(f.scope==='moi'?isMineM(m):inService(m)))&&(!q||C.norm([m.Intitule,ref(m,'M'),personne(m.ResponsableUID)].join(' ')).includes(q))&&(f.vue===''||(f.vue==='retard'&&retard(m))||(f.vue==='sans'&&sansEch(m))||(f.vue==='ouvertes'&&!closed(m)))).sort(compact);
+  const rows=state.pm.Missions.filter(m=>(!f.statut||m.Statut===f.statut)&&(!f.projet||m.ProjetUID===f.projet)&&(!f.service||m.EntitePiloteUID===f.service)&&(!f.personne||(f.role?window.PortailCharge.aLeRole(m,f.personne,f.role):concernes(m).includes(f.personne)))&&(f.scope==='tous'||(f.scope==='moi'?isMineM(m):inService(m)))&&(!q||C.norm([m.Intitule,ref(m,'M'),personne(m.ResponsableUID)].join(' ')).includes(q))&&(f.vue===''||(f.vue==='retard'&&retard(m))||(f.vue==='sans'&&sansEch(m))||(f.vue==='proche'&&window.PortailCharge.proche(m))||(f.vue==='ouvertes'&&!closed(m)))).sort(compact);
   const actif=filtre(f,FILTRES_M);
   return head()+meNote()+`<div class="bar"><input id="mf-q" type="search" aria-label="Rechercher une mission" placeholder="Rechercher une mission…" value="${esc(f.q)}">${vueSeg(f.pres,'data-pm-pres-m')}</div>
-  <div class="filters">${chips('Périmètre','m-scope',scopeOpts('missions'),f.scope)}<span class="sepv" aria-hidden="true"></span>${chips('Situation','m-vue',[['ouvertes','Ouvertes'],['retard','En retard'],['sans','Sans échéance'],['','Toutes']],f.vue)}<details class="plus" ${f.statut||f.personne||state.plus?'open':''}><summary>Plus de filtres</summary><div><select id="mf-s" aria-label="Statut de la mission"><option value="">Tous les statuts</option>${STATUTS_MISSION.map(s=>`<option ${s===f.statut?'selected':''}>${esc(s)}</option>`).join('')}</select>${personneSelect()}</div></details>${f.service?`<button type="button" class="chip" data-pm-service="" aria-label="Retirer le filtre sur le service">Service : ${esc(entite(f.service))} ✕</button>`:''}${proj?`<button type="button" class="chip" data-pm-drill="" aria-label="Retirer le filtre sur le projet">Projet : ${esc(proj.Titre)} ✕</button>`:''}</div>
+  <div class="filters">${chips('Périmètre','m-scope',scopeOpts('missions'),f.scope)}<span class="sepv" aria-hidden="true"></span>${chips('Situation','m-vue',[['ouvertes','Ouvertes'],['retard','En retard'],['sans','Sans échéance'],...(f.vue==='proche'?[['proche','Sous 30 jours']]:[]),['','Toutes']],f.vue)}<details class="plus" ${f.statut||(f.personne&&!f.role)||state.plus?'open':''}><summary>Plus de filtres</summary><div><select id="mf-s" aria-label="Statut de la mission"><option value="">Tous les statuts</option>${STATUTS_MISSION.map(s=>`<option ${s===f.statut?'selected':''}>${esc(s)}</option>`).join('')}</select>${personneSelect()}</div></details>${f.role?`<button type="button" class="chip" data-pm-role aria-label="Retirer le filtre sur la personne">${{resp:'Responsable',collab:'Collaborateur',charge:'Responsable ou collaborateur'}[f.role]} : ${esc(personne(f.personne))} ✕</button>`:''}${f.service?`<button type="button" class="chip" data-pm-service="" aria-label="Retirer le filtre sur le service">Service : ${esc(entite(f.service))} ✕</button>`:''}${proj?`<button type="button" class="chip" data-pm-drill="" aria-label="Retirer le filtre sur le projet">Projet : ${esc(proj.Titre)} ✕</button>`:''}</div>
   ${bilan(rows.length,'mission','missions',actif)}
   <section class="panel">${!rows.length?vide('Aucune mission ouverte.',actif):f.pres==='gantt'?ganttHtml(lignesMissions(rows,0),'Gantt des missions','Aucune mission ne correspond à ces critères.'):missionTable(rows,!proj)}</section>`;
  }
@@ -260,12 +261,13 @@
   document.querySelectorAll('[data-pm-service]').forEach(b=>b.onclick=go(()=>{state.m.service=state.p.service=b.dataset.pmService;}));
   document.querySelectorAll('[data-pm-drill]').forEach(b=>b.onclick=go(()=>{state.m.projet=b.dataset.pmDrill;state.m.vue=b.dataset.pmDrill?'':'ouvertes';state.sel=null;tab='missions';}));
   document.querySelectorAll('[data-f]').forEach(b=>b.onclick=go(()=>{const [k,w]=b.dataset.f.split('-');(k==='p'?state.p:state.m)[w]=b.dataset.v;}));
+  document.querySelectorAll('[data-pm-role]').forEach(b=>b.onclick=go(()=>{state.m.personne=state.m.role='';}));
   document.querySelectorAll('[data-pm-reset]').forEach(b=>b.onclick=go(reset));
   document.querySelectorAll('details.plus').forEach(d=>d.ontoggle=()=>{state.plus=d.open;});
   const back=$('#pm-back');if(back)back.onclick=()=>window.PortailNav.back();
   [['#pf-q',state.p,'q'],['#mf-q',state.m,'q']].forEach(([id,o,k])=>{const e=$(id);if(e)e.oninput=ev=>{o[k]=ev.target.value;render();refocus(id);};});
   const ps=$('#pf-s');if(ps)ps.onchange=ev=>{state.p.statut=ev.target.value;render();};
-  const mp=$('#mf-p');if(mp)mp.onchange=ev=>{state.m.personne=ev.target.value;render();};
+  const mp=$('#mf-p');if(mp)mp.onchange=ev=>{state.m.personne=ev.target.value;state.m.role='';render();};
   const ms=$('#mf-s');if(ms)ms.onchange=ev=>{state.m.statut=ev.target.value;render();};
  }
  function travauxView(){
@@ -273,7 +275,7 @@
   let html;
   if(state.sel&&state.sel.t==='P'&&byId('Projets',state.sel.id))html=projetFiche(byId('Projets',state.sel.id));
   else if(state.sel&&state.sel.t==='M'&&byId('Missions',state.sel.id))html=missionFiche(byId('Missions',state.sel.id));
-  else html=tab==='projets'?projetsView():missionsView();
+  else{if(tab==='charge'&&!window.PortailCharge.visible())tab='missions';html=tab==='projets'?projetsView():tab==='charge'?head()+window.PortailCharge.view():missionsView();}
   $('#view').innerHTML=html;bind();window.PortailGantt.scrollToToday($('#view'));
  }
  const baseLoad=load;

@@ -73,6 +73,7 @@
    ${window.PortailRecurrence.available()?field('Récurrence',sel('Recurrence',Object.keys(window.PortailRecurrence.PERIODS),x.Recurrence,'Aucune'),'La clôture lance l’occurrence suivante.')+field('Fin de la récurrence',date('RecurrenceFin',x.RecurrenceFin),'Vide : sans limite.'):''}</div>`),
    edit?'':'<button type="submit" name="demarrer" class="secondary">Créer et démarrer</button>'
   );
+  window.PortailCharge.indice($('#ed-form').elements.ResponsableUID);
   /* N'affiche que les champs utiles à la situation. */
   const accorde=()=>{const f=$('#ed-form'),v=n=>val(f,n);montre('RecurrenceFin',!!v('Recurrence'));if(!edit)return;
    const st=v('Statut'),old=isoDay(m.EcheanceCourante);
