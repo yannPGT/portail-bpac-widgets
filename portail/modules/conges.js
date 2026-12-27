@@ -289,5 +289,5 @@
   if(k==='retirer'&&confirm('Annuler cette absence de '+H().personne(a.PersonneUID)+' ?'))return changer(a,{Statut:'Annulée'},'Absence annulée.');
  });
 
- window.PortailConges={view,accueil,disponible};
+ window.PortailConges={view,accueil,disponible,absences,lisible,periode,membresActifs};
 })();

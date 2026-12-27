@@ -74,6 +74,7 @@
    edit?'':'<button type="submit" name="demarrer" class="secondary">Créer et démarrer</button>'
   );
   window.PortailCharge.indice($('#ed-form').elements.ResponsableUID);
+  window.PortailDisponibilite.formulaire($('#ed-form'),{personne:'ResponsableUID',debut:'DateDebut',fin:'EcheanceCourante',service:'EntitePiloteUID'});
   /* N'affiche que les champs utiles à la situation. */
   const accorde=()=>{const f=$('#ed-form'),v=n=>val(f,n);montre('RecurrenceFin',!!v('Recurrence'));if(!edit)return;
    const st=v('Statut'),old=isoDay(m.EcheanceCourante);
@@ -172,6 +173,7 @@
  function collabForm(o,t){
   const x=ACCES[t],deja=new Set([o.ResponsableUID,...x.liste(o)]);
   dlg('Ajouter un collaborateur',`<p><strong>${esc(o.Intitule||o.Titre)}</strong></p>${field('Personne',sel('PersonneUID',persons().filter(p=>!deja.has(p[0])),'','— Choisir —'),x.aide)}`);
+  window.PortailDisponibilite.formulaire($('#ed-form'),{personne:'PersonneUID',periode:[isoDay(o.DateDebut),isoDay(t==='Missions'?o.EcheanceCourante:o.DateFin)],service:o.EntitePiloteUID});
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const u=val(ev.target,'PersonneUID');if(!u)return err('Choisissez une personne.');
    await apply([['AddRecord',x.table,null,{UID:stamp(x.uid),[x.cle]:o.UID,EntiteUID:'',PersonneUID:u,CourrielInvite:'',Droit:'Édition',DateFin:null,AjouteLe:nowIso()}],journal(t,o.UID,o.id,'Collaborateur ajouté',{PersonneUID:u})],'Collaborateur ajouté.');};
  }
@@ -197,6 +199,7 @@
    plusOptions(field('Contexte',area('Contexte',x.Contexte))+planSel+
    `<div class="ed-grid">${field('Type',sel('Type',TYPES_P,x.Type))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Le responsable',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Aucun',!gest))}${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite))}</div>`)
   );
+  window.PortailDisponibilite.formulaire($('#ed-form'),{personne:'ResponsableUID',debut:'DateDebut',fin:'DateFin',service:'EntitePiloteUID'});
   if(edit){const accorde=()=>montre('Motif',val($('#ed-form'),'Statut')!==p.Statut);$('#ed-form').addEventListener('input',accorde);accorde();}
   $('#ed-form').onsubmit=ev=>{ev.preventDefault();saveProjet(p,ev.target,!!effet);};
  }

@@ -106,6 +106,13 @@
   const t=l.filter(active).sort((a,b)=>a.Debut.localeCompare(b.Debut)),n=Array(7).fill(0);t.forEach(a=>n[new Date(utc(a.Debut)).getUTCDay()]++);
   return {dates:t,avenir:t.filter(a=>a.Fin>=aujourdhui),jour:n.indexOf(Math.max(...n)),debut:t.length?t[0].Debut:'',fin:t.length?t[t.length-1].Fin:''};
  }
+ /* Disponibilité d'une personne sur une période, en jours ouvrés. Seules les absences confirmées sont décomptées ; les demandes en attente sont citées. */
+ function disponibilite(uid,debut,fin,absences){
+  const cs=creneaux({Debut:debut,Fin:fin}),set=new Set(cs),l=absences.filter(a=>a.PersonneUID===uid&&active(a)&&creneaux(a).some(c=>set.has(c))),sit=situation(l.filter(confirmee));
+  const libre=cs.filter(c=>disponible(uid,c,sit)),dernier=cs.length?cs[cs.length-1].slice(0,10):'';
+  return {ouvres:cs.length/2,dispo:libre.length/2,tt:libre.filter(c=>sit.has(uid+'|'+c)).length/2,absences:l.filter(a=>!estTT(a)).sort((a,b)=>a.Debut.localeCompare(b.Debut)),
+   absentFin:!!dernier&&[0,1].every(k=>!disponible(uid,dernier+'|'+k,sit))};
+ }
  /* Occurrences hebdomadaires d'une même demande, jusqu'à une date incluse. */
  function repetitions(d,jusqu){
   const l=[d];if(!jusqu)return l;
@@ -113,5 +120,5 @@
   return l.filter(x=>creneaux(x).length);
  }
 
- window.PortailCongesRegles={TYPES,enAttente,confirmee,active,estTT,paques,feries,weekend,ferie,ouvre,plus,lundi,joursDuMois,creneaux,jours,situation,disponible,permanence,consommation,anomalies,chevauche,repetitions,libres,serie,nb};
+ window.PortailCongesRegles={TYPES,enAttente,confirmee,active,estTT,paques,feries,weekend,ferie,ouvre,plus,lundi,joursDuMois,creneaux,jours,situation,disponible,permanence,consommation,anomalies,chevauche,repetitions,libres,serie,disponibilite,nb};
 })();
