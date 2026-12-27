@@ -51,8 +51,11 @@
    if(aConfirmer(a))l.push(a.Statut==='Validée'?['officiel','J’ai saisi dans l’application officielle']:['corrige','Annulation saisie dans l’application officielle']);
    if(a.Statut==='À modifier')l.push(['modifier','Modifier et renvoyer']);
    if(R.enAttente(a))l.push(['annuler','Retirer la demande']);
-   else if(a.Statut==='Validée')l.push(['annuler',t.circuit&&!chefferie()?'Demander l’annulation':'Annuler']);
-   if(a.SerieUID&&a.Statut==='Validée'&&a.Fin>=aujourdhui())l.push(['serie','Annuler aussi les suivantes']);
+   else if(a.Statut==='Validée')l.push(['annuler',t.circuit&&!chefferie()?'Demander l’annulation':a.SerieUID?'Annuler cette date':'Annuler']);
+   if(a.Type==='Télétravail'&&R.active(a)&&a.Statut!=='À modifier'&&a.Fin>=aujourdhui()){
+    l.unshift(['deplacer',a.SerieUID?'Modifier cette date':'Modifier']);
+    if(a.SerieUID)l.push(['recurrence','Modifier cette date et les suivantes'],['serie','Annuler cette date et les suivantes']);
+   }
   }else if(scope){
    const attend=chefferie()?['En attente service','En attente chefferie']:['En attente service'];
    if(attend.includes(a.Statut))l.push(['approuver','Approuver'],['refuser','Refuser'],['retour','Demander une modification']);
@@ -104,9 +107,19 @@
  function solde(uid,l){const d=droits(uid,vue.annee)||{};return [['Congé annuel','Congés annuels','Conges'],['RTT','RTT','RTT']].map(([type,titre,cle])=>{const u=R.consommation(uid,type,vue.annee,l),q=typeof d[cle]==='number'?d[cle]:null;return {titre,q,...u,reste:q===null?null:q-u.valide-u.attente};});}
  function mesDemandes(){
   const l=absences(),mes=l.filter(a=>a.PersonneUID===me()&&(dansAnnee(a)||R.enAttente(a)||aConfirmer(a))).sort((a,b)=>b.Debut.localeCompare(a.Debut));
+  const series=new Map(),seules=[];mes.forEach(a=>{if(a.Type==='Télétravail'&&!R.active(a)&&a.Statut==='Annulée')return;if(a.SerieUID&&R.active(a))series.set(a.SerieUID,l.filter(x=>x.SerieUID===a.SerieUID&&x.PersonneUID===me()));else seules.push(a);});
+  const lignes=[...[...series].map(([,x])=>ficheSerie(x)),...seules.map(a=>fiche(a,false))];
   const cartes=solde(me(),l).map(s=>`<div class="panel solde"><h3>${s.titre}</h3><p><strong>${s.reste===null?R.nb(s.valide):R.nb(s.reste)}</strong> ${s.reste===null?`jour${s.valide>1?'s':''} validé${s.valide>1?'s':''}`:`restant${s.reste>1?'s':''} sur ${R.nb(s.q)}`}</p><small>${s.reste===null?'Droits non renseignés par la chefferie':R.nb(s.valide)+' validé'+(s.valide>1?'s':'')}${s.attente?` · ${R.nb(s.attente)} en attente`:''}</small></div>`).join('');
   return `<div class="bar mois"><p class="muted">Suivi indicatif : l’application officielle fait foi.</p>${choixAnnee()}</div><div class="soldes">${cartes}</div>
-  <section class="panel"><h3><span>Mes demandes <small>${mes.length||''}</small></span></h3>${mes.length?`<ul class="demandes">${mes.map(a=>fiche(a,false)).join('')}</ul>`:`<p class="empty">Aucune demande en ${vue.annee}.</p>`}</section>`;
+  <section class="panel"><h3><span>Mes demandes <small>${lignes.length||''}</small></span></h3>${lignes.length?`<ul class="demandes">${lignes.join('')}</ul>`:`<p class="empty">Aucune demande en ${vue.annee}.</p>`}</section>`;
+ }
+ /* Une récurrence tient sur une ligne ; ses dates à venir se déplient pour en modifier une seule. */
+ const JOURS=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+ function ficheSerie(l){
+  const s=R.serie(l,aujourdhui()),a=s.avenir[0],n=s.avenir.length,attente=s.dates.filter(R.enAttente).length;
+  return `<li><div class="dem"><p><strong>Télétravail</strong> ${H().tag('Chaque '+JOURS[s.jour],'tag-none')}${attente?' '+H().tag(H().pl(attente,'date à valider','dates à valider'),'tag-run'):''}</p><p>du ${H().dFr(s.debut)} au ${H().dFr(s.fin)} · ${n?H().pl(n,'date à venir','dates à venir'):'terminé'}</p>
+   ${n?`<details class="dates"><summary>Modifier une seule date</summary><ul>${s.avenir.map(x=>`<li><button type="button" class="linklike" data-conge="deplacer" data-id="${x.id}">${esc(jourFr(x.Debut,{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</button>${R.enAttente(x)?' '+etat(x):''}</li>`).join('')}</ul></details>`:''}</div>
+   ${a?`<div class="dem-a">${btn('recurrence',a,'Modifier la récurrence')}${H().menu([`<button type="button" data-conge="serie" data-id="${a.id}">Arrêter la récurrence</button>`],'Autres actions : télétravail récurrent')}</div>`:''}</li>`;
  }
  /* Ligne d'une demande : la première action est visible, les suivantes dans le menu. */
  function fiche(a,nominatif,plein){
@@ -149,41 +162,50 @@
 
  /* ---------- Saisie ---------- */
  const premierOuvre=j=>{let x=j>=aujourdhui()?j:aujourdhui();while(!R.ouvre(x))x=R.plus(x,1);return x;};
- function formulaire(a,jour){
-  const e=E(),x=a||{Type:'Congé annuel',Debut:jour||premierOuvre(vue.mois+'-01'),Fin:'',DebutPeriode:'Matin',FinPeriode:'Après-midi'},ag=[...agents()].filter(u=>u!==me()),sel=(n,l,c)=>`<select name="${n}">${e.options(l,c)}</select>`;
-  e.dlg(a?'Modifier la demande':'Nouvelle demande',`${a&&(texte(a.Decision)||texte(a.AvisService))?`<p class="contexte pre">${esc(texte(a.Decision)||texte(a.AvisService))}</p>`:''}
-   ${e.field('Type *',a?`<input value="${esc(a.Type)}" disabled>`:sel('Type',Object.keys(R.TYPES),x.Type))}
-   ${!a&&ag.length?e.field('Pour',`<select name="Pour">${e.options([[me(),'Moi-même'],...ag.map(u=>[u,H().personne(u)]).sort((p,q)=>p[1].localeCompare(q[1],'fr'))],me())}</select>`):''}
+ /* modif : remplacement d'un télétravail enregistré ({a, l : demandes remplacées, suite : récurrence}). Les anciennes dates sont annulées, les nouvelles créées. */
+ function formulaire(a,jour,modif){
+  const e=E(),x=a||(modif&&modif.a)||{Type:'Congé annuel',Debut:jour||premierOuvre(vue.mois+'-01'),Fin:'',DebutPeriode:'Matin',FinPeriode:'Après-midi'},ag=[...agents()].filter(u=>u!==me()),sel=(n,l,c)=>`<select name="${n}">${e.options(l,c)}</select>`;
+  e.dlg(modif?(modif.suite?'Modifier la récurrence':modif.a.SerieUID?'Modifier cette date':'Modifier le télétravail'):a?'Modifier la demande':'Nouvelle demande',`${modif?`<p class="contexte">${modif.suite?`Remplace ${H().pl(modif.l.length,'date','dates')} à partir du ${esc(jourFr(modif.a.Debut,{weekday:'long',day:'numeric',month:'long'}))}. Les dates passées sont conservées.`:`Remplace le ${esc(jourFr(modif.a.Debut,{weekday:'long',day:'numeric',month:'long'}))}.${modif.a.SerieUID?' Les autres dates ne changent pas.':''}`}</p>`:''}${a&&(texte(a.Decision)||texte(a.AvisService))?`<p class="contexte pre">${esc(texte(a.Decision)||texte(a.AvisService))}</p>`:''}
+   ${e.field('Type *',a||modif?`<input value="${esc(x.Type)}" disabled>`:sel('Type',Object.keys(R.TYPES),x.Type))}
+   ${!a&&!modif&&ag.length?e.field('Pour',`<select name="Pour">${e.options([[me(),'Moi-même'],...ag.map(u=>[u,H().personne(u)]).sort((p,q)=>p[1].localeCompare(q[1],'fr'))],me())}</select>`):''}
    <div class="ed-grid">${e.field('Du *',`<input type="date" name="Debut" value="${x.Debut}">`)}${e.field('À partir du',sel('DebutPeriode',[['Matin','matin'],['Après-midi','début d’après-midi']],x.DebutPeriode))}
    ${e.field('Au *',`<input type="date" name="Fin" value="${x.Fin||x.Debut}">`)}${e.field('Jusqu’à',sel('FinPeriode',[['Après-midi','la fin de journée'],['Matin','la mi-journée']],x.FinPeriode))}</div>
-   ${a?'':e.field('Répéter chaque semaine jusqu’au','<input type="date" name="Repeter">','Facultatif, pour un télétravail régulier.')}
+   ${a||(modif&&!modif.suite&&modif.a.SerieUID)?'':e.field('Répéter chaque semaine jusqu’au',`<input type="date" name="Repeter" value="${modif&&modif.suite?modif.l.map(y=>y.Fin).sort().pop():''}">`,modif&&modif.suite?'':'Facultatif, pour un télétravail régulier.')}
    <div id="cg-bilan" aria-live="polite"></div>
    ${e.field('Motif de l’exception *',e.area('MotifDerogation',x.Motif||''),'Examiné par le chef de service, puis par la chefferie.')}
    ${e.field('Commentaire',e.area('Commentaire',x.Commentaire||''),'Visible de vos valideurs seulement.')}`);
   const f=$('#ed-form'),montre=(n,oui)=>{const el=f.elements[n];if(el)el.closest('label').hidden=!oui;};
-  $('#ed-form button[type=submit]').textContent=a?'Renvoyer':'Envoyer';
+  $('#ed-form button[type=submit]').textContent=modif?'Enregistrer':a?'Renvoyer':'Envoyer';
   let fin=f.elements.Fin.value;
   const maj=ev=>{
    if(ev&&ev.target.name==='Debut'&&(f.elements.Fin.value===fin||f.elements.Fin.value<f.elements.Debut.value)){f.elements.Fin.value=f.elements.Debut.value;}
    fin=f.elements.Debut.value;
-   const type=a?a.Type:f.elements.Type.value,exc=type===EXCEPTIONNELLE;montre('Pour',exc);montre('Repeter',type==='Télétravail');montre('Commentaire',!exc);
-   const l=saisie(f,a),d=l[0],an=l.flatMap(y=>y.an),n=l.reduce((s,y)=>s+R.jours(y.d),0);
+   const type=typeDe(f,a,modif),exc=type===EXCEPTIONNELLE;montre('Pour',exc);montre('Repeter',type==='Télétravail');montre('Commentaire',!exc);
+   const l=saisie(f,a,modif),d=l[0],an=l.flatMap(y=>y.an),n=l.reduce((s,y)=>s+R.jours(y.d),0);
    montre('MotifDerogation',an.length>0&&!chefferie());
    $('#cg-bilan').innerHTML=!d||!n?'<p class="contexte">Aucun jour ouvré sur cette période.</p>':`<p class="contexte"><strong>${R.nb(n)} jour${n>1?'s':''} ouvré${n>1?'s':''}</strong> · ${suite(l)}</p>${exc?'<p class="muted">N’indiquez aucun motif médical : seule la mention « Absence exceptionnelle » est enregistrée.</p>':''}${alertes(an)}`;
   };
   f.addEventListener('input',maj);maj();
-  f.onsubmit=ev=>{ev.preventDefault();envoyer(f,a);};
+  f.onsubmit=ev=>{ev.preventDefault();envoyer(f,a,modif);};
+ }
+ const typeDe=(f,a,modif)=>a?a.Type:modif?modif.a.Type:f.elements.Type.value;
+ function deplacer(a,suite){
+  const l=suite?absences().filter(x=>x.SerieUID===a.SerieUID&&x.PersonneUID===me()&&R.active(x)&&x.Debut>=a.Debut&&x.Fin>=aujourdhui()):[a];
+  if($('#modal').open)$('#modal').close();
+  formulaire(null,'',{a,l,suite});
  }
  const suite=l=>{const s=new Set(l.map(x=>x.statut));return s.has('En attente service')?'à valider par le chef de service, puis par la chefferie':s.has('En attente chefferie')?'à valider par la chefferie':'enregistré sans validation';};
  /* Lit le formulaire : une ligne par occurrence, avec ses anomalies et l'étape de départ. */
- function saisie(f,a,l=absences()){
-  const v=n=>{const el=f.elements[n];return el&&!el.closest('label').hidden?el.value:'';},Type=a?a.Type:f.elements.Type.value,exc=Type===EXCEPTIONNELLE;
+ function saisie(f,a,modif,tout=absences()){
+  const retires=new Set(modif?modif.l.map(x=>x.id):[]),l=tout.filter(x=>!retires.has(x.id));
+  const v=n=>{const el=f.elements[n];return el&&!el.closest('label').hidden?el.value:'';},Type=typeDe(f,a,modif),exc=Type===EXCEPTIONNELLE;
   const d={UID:a?a.UID:'',PersonneUID:(exc&&f.elements.Pour&&f.elements.Pour.value)||me(),Type,Debut:f.elements.Debut.value,Fin:f.elements.Fin.value,DebutPeriode:f.elements.DebutPeriode.value,FinPeriode:f.elements.FinPeriode.value};
   if(!d.Debut||!d.Fin||d.Fin<d.Debut)return [];
   const t=R.TYPES[Type],ctx=contexte(l);
-  return R.repetitions(d,Type==='Télétravail'?v('Repeter'):'').map(x=>{const an=R.anomalies({...x,Statut:'En attente'},ctx);return {d:x,an,statut:(t.circuit||an.length)?circuit():'Validée'};});
+  const rep=Type==='Télétravail'?v('Repeter'):'',occ=R.repetitions(d,rep);
+  return (occ.length>1?R.libres(occ,l):occ).map(x=>{const an=R.anomalies({...x,Statut:'En attente'},ctx);return {d:x,an,statut:(t.circuit||an.length)?circuit():'Validée'};});
  }
- async function envoyer(f,a){
+ async function envoyer(f,a,modif){
   const e=E();e.err('');
   if(!f.elements.Debut.value||!f.elements.Fin.value)return e.err('Indiquez les deux dates.');
   if(f.elements.Fin.value<f.elements.Debut.value)return e.err('La fin ne peut pas précéder le début.');
@@ -191,16 +213,18 @@
   try{
    const frais=lire(await e.freshAll('Absences'));
    if(a){const cur=frais.find(x=>x.id===a.id);if(!cur||cur.Statut!=='À modifier')return e.err('Cette demande a changé entre-temps. Fermez, puis actualisez les données.');}
-   const l=saisie(f,a,frais);if(!l.length||!l.some(x=>R.jours(x.d)))return e.err('Aucun jour ouvré sur cette période.');
+   if(modif&&modif.l.some(x=>{const c=frais.find(y=>y.id===x.id);return !c||c.Statut!==x.Statut;}))return e.err('Ces dates ont changé entre-temps. Fermez, puis actualisez les données.');
+   if(modif&&f.elements.Debut.value<aujourdhui())return e.err('La nouvelle date est déjà passée.');
+   const l=saisie(f,a,modif,frais),retires=new Set(modif?modif.l.map(x=>x.id):[]),gardes=frais.filter(x=>!retires.has(x.id));if(!l.length||!l.some(x=>R.jours(x.d)))return e.err('Aucun jour ouvré sur cette période.');
    if(l.length>60)return e.err('Limitez la répétition à une année.');
    if(R.jours(l[0].d)>5&&l.length>1)return e.err('Une demande répétée ne peut pas dépasser une semaine.');
-   for(const x of l){const c=R.chevauche(x.d,frais);if(c)return e.err('Cette période recouvre déjà une demande : '+c.Type+' '+periode(c)+'.');}
+   if(l.length===1)for(const x of l){const c=R.chevauche(x.d,gardes);if(c)return e.err('Cette période recouvre déjà une demande : '+c.Type+' '+periode(c)+'.');}
    for(let i=1;i<l.length;i++)if(l[i].d.Debut<=l[i-1].d.Fin)return e.err('Les occurrences se recouvrent : raccourcissez la période.');
    const an=l.some(x=>x.an.length),motif=e.val(f,'MotifDerogation');
    if(an&&!motif&&!chefferie()){f.elements.MotifDerogation.closest('label').hidden=false;return e.err('Précisez le motif de l’exception.');}
-   const now=e.nowIso(),serie=l.length>1?e.stamp('SA:'):'',exc=(a?a.Type:l[0].d.Type)===EXCEPTIONNELLE,commun=x=>({Debut:e.dateOut(x.d.Debut),DebutPeriode:x.d.DebutPeriode,Fin:e.dateOut(x.d.Fin),FinPeriode:x.d.FinPeriode,Statut:x.statut,Commentaire:exc?'':e.val(f,'Commentaire'),MotifDerogation:x.an.length?motif:'',Anomalies:x.an.map(y=>y.texte).join('\n')});
+   const now=e.nowIso(),serie=modif&&modif.a.SerieUID?modif.a.SerieUID:l.length>1?e.stamp('SA:'):'',exc=(a?a.Type:l[0].d.Type)===EXCEPTIONNELLE,commun=x=>({Debut:e.dateOut(x.d.Debut),DebutPeriode:x.d.DebutPeriode,Fin:e.dateOut(x.d.Fin),FinPeriode:x.d.FinPeriode,Statut:x.statut,Commentaire:exc?'':e.val(f,'Commentaire'),MotifDerogation:x.an.length?motif:'',Anomalies:x.an.map(y=>y.texte).join('\n')});
    bouton.disabled=false;
-   await e.apply(a?[['UpdateRecord','Absences',a.id,commun(l[0])]]:l.map(x=>['AddRecord','Absences',null,{UID:e.stamp('ABS:')+'-'+x.d.Debut.slice(5),PersonneUID:x.d.PersonneUID,CreeParUID:me(),CreeLe:now,SerieUID:serie,Type:x.d.Type,...commun(x)}]),l.every(x=>x.statut==='Validée')?'Absence enregistrée.':'Demande envoyée.');
+   await e.apply(a?[['UpdateRecord','Absences',a.id,commun(l[0])]]:[...(modif?modif.l.map(x=>['UpdateRecord','Absences',x.id,{Statut:'Annulée'}]):[]),...l.map(x=>['AddRecord','Absences',null,{UID:e.stamp('ABS:')+'-'+x.d.Debut.slice(5),PersonneUID:x.d.PersonneUID,CreeParUID:me(),CreeLe:now,SerieUID:serie,Type:x.d.Type,...commun(x)}])],modif?(l.every(x=>x.statut==='Validée')?'Télétravail modifié.':'Modification envoyée pour validation.'):l.every(x=>x.statut==='Validée')?'Absence enregistrée.':'Demande envoyée.');
   }catch(x){e.err('Envoi impossible : '+(x.message||x));}finally{bouton.disabled=false;}
  }
 
@@ -255,6 +279,8 @@
   if(k==='modifier')return formulaire(a);
   if(['approuver','refuser','retour'].includes(k))return decider(a,k);
   if(k==='annuler')return annuler(a);
+  if(k==='deplacer')return deplacer(a,false);
+  if(k==='recurrence')return deplacer(a,true);
   if(k==='serie')return annuler(a,true);
   if(k==='officiel')return changer(a,{SaisieRHLe:E().nowIso()},'Saisie officielle confirmée.');
   if(k==='corrige')return changer(a,{SaisieRHLe:''},'Annulation officielle confirmée.');

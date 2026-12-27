@@ -99,6 +99,13 @@
   const cs=new Set(creneaux(d)),tt=estTT(d);
   return absences.find(a=>a.UID!==d.UID&&a.PersonneUID===d.PersonneUID&&active(a)&&(tt||!estTT(a))&&creneaux(a).some(c=>cs.has(c)))||null;
  }
+ /* Une récurrence de télétravail se poursuit sous un congé, qui la neutralise ; seules les dates déjà en télétravail sont écartées. */
+ const libres=(l,absences)=>l.filter(d=>!absences.some(a=>a.PersonneUID===d.PersonneUID&&active(a)&&estTT(a)&&creneaux(a).some(c=>creneaux(d).includes(c))));
+ /* Résumé d'une récurrence : jour le plus fréquent (0 = dimanche), bornes et dates à venir. */
+ function serie(l,aujourdhui){
+  const t=l.filter(active).sort((a,b)=>a.Debut.localeCompare(b.Debut)),n=Array(7).fill(0);t.forEach(a=>n[new Date(utc(a.Debut)).getUTCDay()]++);
+  return {dates:t,avenir:t.filter(a=>a.Fin>=aujourdhui),jour:n.indexOf(Math.max(...n)),debut:t.length?t[0].Debut:'',fin:t.length?t[t.length-1].Fin:''};
+ }
  /* Occurrences hebdomadaires d'une même demande, jusqu'à une date incluse. */
  function repetitions(d,jusqu){
   const l=[d];if(!jusqu)return l;
@@ -106,5 +113,5 @@
   return l.filter(x=>creneaux(x).length);
  }
 
- window.PortailCongesRegles={TYPES,enAttente,confirmee,active,estTT,paques,feries,weekend,ferie,ouvre,plus,lundi,joursDuMois,creneaux,jours,situation,disponible,permanence,consommation,anomalies,chevauche,repetitions,nb};
+ window.PortailCongesRegles={TYPES,enAttente,confirmee,active,estTT,paques,feries,weekend,ferie,ouvre,plus,lundi,joursDuMois,creneaux,jours,situation,disponible,permanence,consommation,anomalies,chevauche,repetitions,libres,serie,nb};
 })();
