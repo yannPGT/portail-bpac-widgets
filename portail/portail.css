@@ -492,3 +492,11 @@ nav.sub{margin-bottom:16px}
 @media(max-width:600px){.rtable td:has(.actions){grid-column:1/-1}.site-bar nav.main{padding:0 4px}nav.main button{padding:0 3px}.rtable.travaux td:first-child{width:auto}}
 .tablewrap a,.espace a,.plist a{display:inline-block;min-height:24px}
 .repli{margin-top:16px;padding:0 20px}.repli>summary{cursor:pointer;padding:14px 0;font-weight:700;font-size:17px;color:var(--blue)}.repli[open]{padding-bottom:18px}.columns:has(>.panel:only-child){grid-template-columns:1fr}
+
+/* V0.28 : avis des collaborateurs */
+.choix{border:0;padding:0;margin:0 0 14px}.choix legend{font-weight:500;padding:0;margin-bottom:4px}
+.ed-form .choix label{display:flex;align-items:center;gap:10px;margin:0;padding:7px 0;min-height:38px;font-weight:400;cursor:pointer}
+.choix label>input{width:18px;height:18px;margin:0!important;flex:none;accent-color:var(--blue)}
+.ed-form .choix small{display:inline;margin:0 0 0 4px}
+.avis li{padding:12px 0}.avis p{margin:2px 0}.avis-t{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.avis blockquote{margin:6px 0;padding:6px 12px;border-left:3px solid var(--blue);background:var(--tint)}

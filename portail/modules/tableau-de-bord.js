@@ -25,7 +25,7 @@
     Les actions, décisions et validations (lots 2 et 3) s'ajouteront ici sans changer la présentation. */
  function aTraiter(){
   const horizon=new Date(H.today().getTime()+7*86400000),items=[];
-  S.pm.Missions.filter(m=>!H.closed(m)&&H.isMineM(m)).forEach(m=>{
+  S.pm.Missions.filter(m=>!H.closed(m)&&(H.isMineM(m)||window.PortailAvis.pending(m))).forEach(m=>{
    const e=H.toDate(m.EcheanceCourante),resp=m.ResponsableUID===meUid();
    let o;
    if(H.retard(m))o={rang:0,motif:'Rendu en retard',cls:'tag-late'};
@@ -36,6 +36,7 @@
    else if(resp&&m.Statut==='À engager')o={rang:4,motif:'À engager',cls:''};
    else o={rang:5,motif:resp?'En cours':'Votre rôle : '+H.rolesDe(m,meUid()).join(', '),cls:''};
    const v=window.PortailValidation.pending(m);if(v)o={rang:0,...v};
+   const a=window.PortailAvis.pending(m);if(a&&(a.rang===0||o.rang>=a.rang))o=a;
    items.push({m,...o});
   });
   S.pm.Missions.filter(m=>m.ResponsableUID===meUid()&&window.PortailRecurrence.canLaunch(m)).forEach(m=>items.push({m,rang:0,motif:'Occurrence suivante à lancer',cls:'tag-run'}));
@@ -44,10 +45,10 @@
  function blocATraiter(){
   if(!meUid())return {titre:'À traiter',html:noMe()};
   const items=aTraiter(),urg=items.filter(i=>i.rang<=4).length;
-  const projets=S.pm.Projets.map(p=>({p,v:window.PortailValidation.pending(p)})).filter(x=>x.v);
+  const projets=S.pm.Projets.map(p=>({p,v:window.PortailValidation.pending(p)||window.PortailAvis.pending(p)})).filter(x=>x.v);
   const listeProjets=projets.length?`<ul class="mine">${projets.map(({p,v})=>`<li><span class="t"><button class="linklike" data-pm-fiche-projet="${p.id}">${esc(p.Titre)}</button></span><span class="m">${H.tag(v.motif,v.cls)} Projet</span></li>`).join('')}</ul>`:'';
   if(!items.length)return {titre:'À traiter',html:listeProjets||empty('Aucune mission en cours ne vous est confiée.')};
-  return {titre:`À traiter (${items.length})`,sous:urg?'':'rien d’urgent',html:listeProjets+`<ul class="mine">${items.map(({m,motif,cls})=>{const p=H.byUid('Projets',m.ProjetUID);return `<li class="${cls==='tag-late'?'is-late':''}"><span class="t">${openLink(m)}</span><span class="d">${H.dFr(m.EcheanceCourante)}</span><span class="m">${H.tag(motif,cls)} ${p?esc(p.Titre):'Mission ponctuelle'}</span></li>`;}).join('')}</ul>`};
+  return {titre:`À traiter (${items.length})`,sous:urg?'':'rien d’urgent',html:listeProjets+`<ul class="mine">${items.map(({m,motif,cls,echeance})=>{const p=H.byUid('Projets',m.ProjetUID);return `<li class="${cls==='tag-late'?'is-late':''}"><span class="t">${openLink(m)}</span><span class="d">${H.dFr(echeance||m.EcheanceCourante)}</span><span class="m">${H.tag(motif,cls)} ${p?esc(p.Titre):'Mission ponctuelle'}</span></li>`;}).join('')}</ul>`};
  }
  function blocMesProjets(){
   if(!meUid())return {titre:'Mes projets',html:noMe()};

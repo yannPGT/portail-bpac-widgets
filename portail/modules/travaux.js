@@ -2,7 +2,7 @@
    Les droits sont portés par les règles d'accès Grist : le widget n'affiche que les lignes que Grist renvoie. */
 (function(){
  'use strict';
- const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions'];
+ const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis'];
  const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
  const state={missing:new Set(),pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
   me:{options:[],uid:'',error:'',loaded:false},
@@ -62,6 +62,7 @@
  const supUid=m=>m.SuperviseurUID||(byUid('Projets',m.ProjetUID)||{}).SuperviseurUID||(byUid('Projets',m.ProjetUID)||{}).ResponsableUID||'';
  const valUid=m=>m.ValideurUID||(byUid('Projets',m.ProjetUID)||{}).ValideurUID||'';
  const collabs=m=>state.pm.MissionsAcces.filter(a=>a.MissionUID===m.UID&&a.PersonneUID&&a.Droit==='Édition').map(a=>a.PersonneUID);
+ const collabsP=p=>state.pm.ProjetsAcces.filter(a=>a.ProjetUID===p.UID&&a.PersonneUID&&a.Droit==='Édition').map(a=>a.PersonneUID);
  /* Rôles d'une personne sur une mission (responsable, superviseur, valideur, collaborateur, partenaire). */
  const rolesDe=(m,uid)=>{const o=[];if(!uid)return o;if(m.ResponsableUID===uid)o.push('Responsable');if(supUid(m)===uid)o.push('Superviseur');if(valUid(m)===uid)o.push('Valideur');if(collabs(m).includes(uid))o.push('Collaborateur');if(partenaires(m).includes(uid))o.push('Partenaire');return o;};
  const concernes=m=>[...new Set([m.ResponsableUID,supUid(m),valUid(m),...collabs(m),...partenaires(m)].filter(Boolean))];
@@ -198,19 +199,21 @@
   const m=menu(rares.map(([attr,l])=>`<button type="button" ${attr}>${l}</button>`));
   return all.length||m?`<div class="actions fiche-actions">${all.join('')}${m}</div>`:'';
  }
+ const listeCollab=(uids,ed,act,id)=>uids.map(u=>esc(personne(u))+(ed?` <button type="button" class="linklike rm" data-ed="${act}" data-id="${id}" data-uid="${esc(u)}" aria-label="Retirer ${esc(personne(u))}">✕</button>`:'')).join('<br>');
  function projetFiche(p){
-  const ms=missionsDe(p).sort(compact),jal=state.pm.Jalons.filter(j=>j.ProjetUID===p.UID&&!j.MissionUID),acc=state.pm.ProjetsAcces.filter(a=>a.ProjetUID===p.UID),a=avancement(p),v=window.PortailValidation.buttons(p);
+  const ms=missionsDe(p).sort(compact),jal=state.pm.Jalons.filter(j=>j.ProjetUID===p.UID&&!j.MissionUID),acc=state.pm.ProjetsAcces.filter(a=>a.ProjetUID===p.UID&&!(a.PersonneUID&&a.Droit==='Édition')),col=listeCollab(collabsP(p),canP(p),'rm-collab-projet',p.id),a=avancement(p),v=window.PortailValidation.buttons(p);
   const ouvert=!['Terminé','Archivé'].includes(p.Statut),soumettre=v.main.filter(b=>b[2]==='submit'),decider=v.main.filter(b=>b[2]!=='submit');
   return `${fil()}<div class="page-head"><div><h2>${esc(p.Titre)}</h2><p>${esc(ref(p,'P'))} · ${esc(p.Type||'')}</p></div><div class="tags">${statutTag(p.Statut)}${window.PortailValidation.tag(p)}</div></div>
-  ${barre([...decider,...(canP(p)&&ouvert?[[`data-ed="new-mission" data-projet="${esc(p.UID)}"`,'+ Mission']]:[])],[...(canP(p)?[[`data-ed="edit-projet" data-id="${p.id}"`,'Modifier']]:[]),...soumettre],v.rare)}
+  ${barre([...decider,...window.PortailAvis.button(p),...(canP(p)&&ouvert?[[`data-ed="new-mission" data-projet="${esc(p.UID)}"`,'+ Mission']]:[])],[...(canP(p)?[[`data-ed="edit-projet" data-id="${p.id}"`,'Modifier']]:[]),...soumettre],[...(canP(p)?[[`data-ed="add-collab-projet" data-id="${p.id}"`,'Ajouter un collaborateur']]:[]),...v.rare])}
   <div class="fiche"><div>
   <section class="panel"><h3><span>Missions <small>${ms.length||''}</small></span></h3>${ms.length?missionTable(ms,false):'<p class="empty">Aucune mission pour l’instant.</p>'}</section>
   ${ms.length||jal.length?`<section class="panel"><h3>Calendrier</h3>${ganttHtml(lignesProjet(p),'Gantt du projet '+p.Titre,'Aucune mission ni jalon à représenter.')}</section>`:''}
   <section class="panel"><h3>Cadre du projet</h3>${p.Contexte===undefined||p.Contexte===null?'<p class="empty">Réservé aux membres du projet.</p>':para('Contexte',p.Contexte)+para('Objectifs',p.Objectifs)+para('Attendus',p.Attendus)||'<p class="empty">À compléter avec « Modifier ».</p>'}</section>
+  ${window.PortailAvis.panel(p)}
   ${notePanel(p)}
   ${docsPanel(p,docsProjet(p),canP(p),d=>canPG(p)||d.AjouteParUID===state.me.uid,`data-projet="${esc(p.UID)}"`,true)}
   </div><aside>
-  <section class="panel"><h3>Repères</h3><dl class="reperes">${repere('Avancement',miniProg(a)+`<small>${a.done} sur ${pl(a.total,'mission terminée','missions terminées')}</small>`)}${repere('Période',`${dFr(p.DateDebut)} → ${toDate(p.DateFin)?dFr(p.DateFin):'sans date de fin'}`)}${repere('Responsable',nomOu(p.ResponsableUID))}${repere('Service pilote',esc(entite(p.EntitePiloteUID)))}${p.SuperviseurUID!==p.ResponsableUID?repere('Superviseur',nomOu(p.SuperviseurUID)):''}${repere('Valideur',nomOu(p.ValideurUID))}${repere('Plan d’action',plan(p))}${p.Priorite&&p.Priorite!=='Normale'?repere('Priorité',esc(p.Priorite)):''}${repere('Visible par',esc(p.Visibilite||''))}</dl></section>
+  <section class="panel"><h3>Repères</h3><dl class="reperes">${repere('Avancement',miniProg(a)+`<small>${a.done} sur ${pl(a.total,'mission terminée','missions terminées')}</small>`)}${repere('Période',`${dFr(p.DateDebut)} → ${toDate(p.DateFin)?dFr(p.DateFin):'sans date de fin'}`)}${repere('Responsable',nomOu(p.ResponsableUID))}${repere('Service pilote',esc(entite(p.EntitePiloteUID)))}${repere('Collaborateurs',col)}${p.SuperviseurUID!==p.ResponsableUID?repere('Superviseur',nomOu(p.SuperviseurUID)):''}${repere('Valideur',nomOu(p.ValideurUID))}${repere('Plan d’action',plan(p))}${p.Priorite&&p.Priorite!=='Normale'?repere('Priorité',esc(p.Priorite)):''}${repere('Visible par',esc(p.Visibilite||''))}</dl></section>
   ${window.PortailValidation.panel(p)}
   ${liste('Jalons',jal.map(jalonTxt))}${liste('Accès ajoutés',acc.map(accesTxt))}
   </aside></div>`;
@@ -218,17 +221,18 @@
  function missionFiche(m){
   const p=byUid('Projets',m.ProjetUID),jal=state.pm.Jalons.filter(j=>j.MissionUID===m.UID),liens=state.pm.MissionsLiens.filter(l=>l.MissionSourceUID===m.UID||l.MissionCibleUID===m.UID),part=state.pm.MissionsPartenaires.filter(x=>x.MissionUID===m.UID),acc=state.pm.MissionsAcces.filter(a=>a.MissionUID===m.UID&&!(a.PersonneUID&&a.Droit==='Édition'));
   const nom=uid=>{const x=byUid('Missions',uid);return x?x.Intitule:'mission non accessible';},ed=canM(m),ouverte=!closed(m),v=window.PortailValidation.buttons(m);
-  const id=`data-id="${m.id}"`,prim=[];
+  const id=`data-id="${m.id}"`,prim=window.PortailAvis.button(m);
   if(ed&&m.Statut==='À engager')prim.push([`data-ed="start" ${id}`,'Démarrer']);
   prim.push(...v.main);
   if(ed&&ouverte&&!v.needed&&m.Statut!=='À engager')prim.push([`data-ed="finish" ${id}`,'Terminer']);
   const ech=dFr(m.EcheanceCourante),init=toDate(m.EcheanceInitiale)?dFr(m.EcheanceInitiale):'';
-  const col=collabs(m).map(u=>esc(personne(u))+(ed?` <button type="button" class="linklike rm" data-ed="rm-collab" ${id} data-uid="${esc(u)}" aria-label="Retirer ${esc(personne(u))}">✕</button>`:'')).join('<br>');
+  const col=listeCollab(collabs(m),ed,'rm-collab',m.id);
   return `${fil()}<div class="page-head"><div><h2>${esc(m.Intitule)}</h2><p>${esc(ref(m,'M'))} · ${p?`<button type="button" class="linklike" data-pm-projet="${p.id}">${esc(p.Titre)}</button>`:'Mission ponctuelle'}</p></div><div class="tags">${etat(m)}</div></div>
   ${barre(prim,ed?[...(ouverte?[[`data-ed="avancement" ${id}`,'Avancement']]:[]),[`data-ed="edit-mission" ${id}`,'Modifier']]:[],[...(ed?[[`data-ed="add-collab" ${id}`,'Ajouter un collaborateur']]:[]),...v.rare])}
   <div class="fiche"><div>
   <section class="panel"><h3>Contenu</h3>${para('Attendus',m.Attendus)+para('Contexte',m.Contexte)+para('Motif d’attente',m.MotifAttente)+para('Résultat',m.Resultat)||'<p class="empty">À compléter avec « Modifier ».</p>'}</section>
   ${window.PortailRecurrence.panel(m)}
+  ${window.PortailAvis.panel(m)}
   ${notePanel(m)}
   ${docsPanel(m,docsDe(m),ed,d=>canMG(m)||d.AjouteParUID===state.me.uid,`data-mission="${esc(m.UID)}"`,false)}
   </div><aside>
@@ -267,5 +271,5 @@
  }
  const baseLoad=load;
  load=async function(){await baseLoad();try{await loadPM();}catch(e){state.error='Lecture des projets et missions impossible : '+(e.message||e);state.ready=true;}};
- window.PortailTravaux={state,ensure,travauxView,reset,helpers:{pl,menu,sectionsDe,pointsDe,rolesDe,canM,canMG,canP,canPG,canCreate,supUid,valUid,collabs,concernes,avM,meOpt,loadPM,retard,sansEch,closed,avancement,isMineM,isMineP,inService,isChef,myEntites,personne,entite,ref,dFr,toDate,tag,statutTag,etat,missionsDe,byUid,compact,today},STATUTS_MISSION};
+ window.PortailTravaux={state,ensure,travauxView,reset,helpers:{pl,menu,sectionsDe,pointsDe,rolesDe,canM,canMG,canP,canPG,canCreate,supUid,valUid,collabs,concernes,avM,meOpt,loadPM,retard,sansEch,closed,avancement,isMineM,isMineP,inService,isChef,myEntites,personne,entite,ref,dFr,toDate,tag,statutTag,etat,missionsDe,byUid,compact,today,docsDe,docsProjet,docLink,collabsP},STATUTS_MISSION};
 })();

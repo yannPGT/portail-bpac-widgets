@@ -164,18 +164,19 @@
    const upd={Statut:'Terminée',Avancement:100,Resultat:r,MotifAttente:'',ModifieLe:nowIso(),Version:Number(m.Version||1)+1};
    if(await apply([['UpdateRecord','Missions',m.id,upd],journal('Missions',m.UID,m.id,'Modification',{Statut:[m.Statut,'Terminée'],Resultat:[m.Resultat||'',r]})],'Mission terminée.'))await window.PortailRecurrence.afterClose(m.id);};
  }
- function collabForm(m){
-  const deja=new Set([m.ResponsableUID,...H.collabs(m)]);
-  dlg('Ajouter un collaborateur',`<p><strong>${esc(m.Intitule)}</strong></p>${field('Personne',sel('PersonneUID',persons().filter(p=>!deja.has(p[0])),'','— Choisir —'),'La personne reçoit la mission dans « À traiter » avec le droit Édition.')}`);
+ /* Collaborateur d'une mission ou d'un projet : accès nominatif « Édition ». */
+ const ACCES={Missions:{table:'MissionsAcces',cle:'MissionUID',uid:'MA:',liste:H.collabs,aide:'La personne reçoit la mission dans « À traiter » avec le droit Édition.',de:'de cette mission'},
+  Projets:{table:'ProjetsAcces',cle:'ProjetUID',uid:'PA:',liste:H.collabsP,aide:'La personne peut modifier le projet et ses missions, hors missions restreintes.',de:'de ce projet'}};
+ function collabForm(o,t){
+  const x=ACCES[t],deja=new Set([o.ResponsableUID,...x.liste(o)]);
+  dlg('Ajouter un collaborateur',`<p><strong>${esc(o.Intitule||o.Titre)}</strong></p>${field('Personne',sel('PersonneUID',persons().filter(p=>!deja.has(p[0])),'','— Choisir —'),x.aide)}`);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const u=val(ev.target,'PersonneUID');if(!u)return err('Choisissez une personne.');
-   await apply([['AddRecord','MissionsAcces',null,{UID:stamp('MA:'),MissionUID:m.UID,EntiteUID:'',PersonneUID:u,CourrielInvite:'',Droit:'Édition',DateFin:null,AjouteLe:nowIso()}],journal('Missions',m.UID,m.id,'Collaborateur ajouté',{PersonneUID:u})],'Collaborateur ajouté.');};
+   await apply([['AddRecord',x.table,null,{UID:stamp(x.uid),[x.cle]:o.UID,EntiteUID:'',PersonneUID:u,CourrielInvite:'',Droit:'Édition',DateFin:null,AjouteLe:nowIso()}],journal(t,o.UID,o.id,'Collaborateur ajouté',{PersonneUID:u})],'Collaborateur ajouté.');};
  }
- async function retirerCollab(m,uid){
-  const a=S.pm.MissionsAcces.find(x=>x.MissionUID===m.UID&&x.PersonneUID===uid&&x.Droit==='Édition');if(!a)return;
-  if(!confirm('Retirer '+H.personne(uid)+' de cette mission ?'))return;
-  if(busy)return;busy=true;try{const acts=[['RemoveRecord','MissionsAcces',a.id],journal('Missions',m.UID,m.id,'Collaborateur retiré',{PersonneUID:uid})];
-   if(live){await grist.docApi.applyUserActions(acts);await H.loadPM();}else demoApply(acts);say('Collaborateur retiré.');render();}
-  catch(e){say('Retrait refusé : '+(e.message||e));}finally{busy=false;}
+ async function retirerCollab(o,t,uid){
+  const x=ACCES[t],a=S.pm[x.table].find(r=>r[x.cle]===o.UID&&r.PersonneUID===uid&&r.Droit==='Édition');if(!a)return;
+  if(!confirm('Retirer '+H.personne(uid)+' '+x.de+' ?'))return;
+  await apply([['RemoveRecord',x.table,a.id],journal(t,o.UID,o.id,'Collaborateur retiré',{PersonneUID:uid})],'Collaborateur retiré.');
  }
 
  /* ---------- Projet ---------- */
@@ -358,8 +359,10 @@
    case 'start':return m&&demarrer(m);
    case 'finish':return m&&terminerForm(m);
    case 'avancement':return m&&avancementForm(m);
-   case 'add-collab':return m&&collabForm(m);
-   case 'rm-collab':return m&&retirerCollab(m,b.dataset.uid);
+   case 'add-collab':return m&&collabForm(m,'Missions');
+   case 'add-collab-projet':return p&&collabForm(p,'Projets');
+   case 'rm-collab':return m&&retirerCollab(m,'Missions',b.dataset.uid);
+   case 'rm-collab-projet':return p&&retirerCollab(p,'Projets',b.dataset.uid);
    case 'edit-projet':return p&&projetForm(p);
    case 'add-doc':return docForm(b.dataset.mission||'',b.dataset.projet||'',b.dataset.type||'Document');
    case 'add-section':return sectionForm(b.dataset.mission||'',b.dataset.projet||'');
