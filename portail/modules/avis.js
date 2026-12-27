@@ -25,7 +25,7 @@
  /* ---------- Contexte ---------- */
  const H=()=>window.PortailTravaux.helpers,S=()=>window.PortailTravaux.state,E=()=>window.PortailEdition;
  const isoDay=v=>{if(v===null||v===undefined||v==='')return '';if(typeof v==='number')return new Date(v*1000).toISOString().slice(0,10);return String(v).slice(0,10);};
- const jourLocal=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ const jourLocal=d=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris'}).format(d);
  const aujourdhui=()=>jourLocal(new Date());
  const active=()=>!S().missing.has('Avis');
  const me=()=>S().me.uid;
@@ -51,7 +51,7 @@
  const docDe=a=>a.DocumentUID&&S().pm.Documents.find(d=>d.UID===a.DocumentUID);
  /* L'action se place sur la demande elle-même : on choisit ainsi l'avis à rendre quand il y en a plusieurs. */
  function ligne(a,o){
-  const aRendre=enAttente(a)&&a.DestinataireUID===me()&&!clos(o),h=H(),e=etat(a),t=e==='Rendu'?a.Reponse:e,d=docDe(a),jour=v=>h.dFr(String(v||'').slice(0,10));
+  const aRendre=enAttente(a)&&a.DestinataireUID===me()&&!clos(o),h=H(),e=etat(a),t=e==='Rendu'?a.Reponse:e,d=docDe(a),jour=v=>h.dFr(v);
   return `<li><p class="avis-t"><strong>${esc(h.personne(a.DestinataireUID))}</strong> ${h.tag(t,TAGS[t]||'')}${aRendre?`<button type="button" class="btn-s avis-rendre" data-avis="rendre" data-id="${a.id}" aria-label="Rendre mon avis : ${esc(a.Objet)}">Rendre mon avis</button>`:''}</p>
    <p>${esc(a.Objet)}${d?` · ${h.docLink(d)}`:''}</p>${a.Consigne?`<p class="muted pre">${esc(a.Consigne)}</p>`:''}
    ${a.Commentaire?`<blockquote class="pre">${esc(a.Commentaire)}</blockquote>`:''}

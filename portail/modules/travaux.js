@@ -9,8 +9,11 @@
   m:{q:'',statut:'',scope:'tous',vue:'ouvertes',projet:'',service:'',personne:'',role:'',pres:'liste'},p:{q:'',statut:'',scope:'tous',service:'',pres:'liste'}};
  const fmtDay=new Intl.DateTimeFormat('fr-CA',{timeZone:TZ});
  const toDate=v=>{if(v===null||v===undefined||v==='')return null;if(typeof v==='number')return new Date(v*1000);const d=new Date(String(v).slice(0,10)+'T00:00:00');return isNaN(d)?null:d;};
- const dFr=v=>{const d=toDate(v);return d?d.toLocaleDateString('fr-FR',{timeZone:TZ}):'—';};
- const today=()=>new Date(fmtDay.format(new Date())+'T00:00:00');
+ /* Jour civil à Paris : une date seule est rendue telle quelle, un horodatage (UTC) est ramené au fuseau de Paris. */
+ const jourDe=v=>{if(v===null||v===undefined||v==='')return '';if(typeof v==='number')return fmtDay.format(new Date(v*1000));const s=String(v);if(!s.includes('T'))return s.slice(0,10);const d=new Date(s);return isNaN(d)?s.slice(0,10):fmtDay.format(d);};
+ const dFr=v=>{const j=jourDe(v);return /^\d{4}-\d{2}-\d{2}$/.test(j)?j.split('-').reverse().join('/'):'—';};
+ const jourCourant=()=>fmtDay.format(new Date());
+ const today=()=>new Date(jourCourant()+'T00:00:00');
  const closed=m=>CLOSED.includes(m.Statut);
  const retard=m=>{if(typeof m.EnRetard==='boolean')return m.EnRetard;const e=toDate(m.EcheanceCourante);return !!e&&!closed(m)&&e<today();};
  const sansEch=m=>typeof m.SansEcheance==='boolean'?m.SansEcheance:(!toDate(m.EcheanceCourante)&&!closed(m));
@@ -38,7 +41,7 @@
   if(!live){const ids=[...new Set(state.pm.Missions.map(m=>m.ResponsableUID).filter(Boolean))];const fonction=u=>((fullData.Personnes||[]).find(p=>p.UID===u)||{}).Fonction||'';
    me.options=ids.map((u,i)=>({uid:u,label:personne(u),profil:i===0||/chef de bureau/i.test(fonction(u))?'Chefferie':/^Chef /.test(fonction(u))?"Responsable d'entité":'Collaborateur',perm:null}));}
   else{
-   try{const rows=C.rows(await grist.docApi.fetchTable('Habilitations'));me.options=rows.filter(r=>r.PersonneUID).map(r=>({uid:r.PersonneUID,label:r.CourrielCompte||personne(r.PersonneUID),profil:r.ProfilPortail||'',perm:{ME:new Set(listIds(r.MissionsEdition)),MG:new Set(listIds(r.MissionsGestion)),PE:new Set(listIds(r.ProjetsEdition)),PG:new Set(listIds(r.ProjetsGestion)),entUid:r.EntiteUIDCompte||'',circuit:r.CircuitAbsence||'',agents:new Set((Array.isArray(r.AgentsService)?r.AgentsService:[]).slice(1))}}));
+   try{const rows=C.rows(await grist.docApi.fetchTable('Habilitations'));me.lignes=rows;me.options=rows.filter(r=>r.PersonneUID).map(r=>({uid:r.PersonneUID,label:r.CourrielCompte||personne(r.PersonneUID),profil:r.ProfilPortail||'',perm:{ME:new Set(listIds(r.MissionsEdition)),MG:new Set(listIds(r.MissionsGestion)),PE:new Set(listIds(r.ProjetsEdition)),PG:new Set(listIds(r.ProjetsGestion)),entUid:r.EntiteUIDCompte||'',circuit:r.CircuitAbsence||'',agents:new Set((Array.isArray(r.AgentsService)?r.AgentsService:[]).slice(1))}}));
     if(!me.options.length)me.error='Votre compte n’est relié à aucune personne de l’annuaire : « mes missions » est indisponible.';}
    catch(e){me.options=[];me.error='Identité non déterminée ('+(e.message||e)+') : « mes missions » est indisponible.';}
   }
@@ -59,6 +62,14 @@
  const canMG=m=>{const p=meOpt().perm;return !!state.me.uid&&(!p||p.MG.has(m.id));};
  const canP=p=>{const x=meOpt().perm;return !!state.me.uid&&(!x||x.PE.has(p.id));};
  const canPG=p=>{const x=meOpt().perm;return !!state.me.uid&&(!x||x.PG.has(p.id));};
+ /* Partage d'une cible restreinte : réservé à ceux qui la gèrent. */
+ const RESTREINTES=['Restreint','Chefferie'];
+ const canShare=o=>o.Titre===undefined?canMG(o)||(canM(o)&&!RESTREINTES.includes(o.Visibilite)):canPG(o)||(canP(o)&&!RESTREINTES.includes(o.Visibilite));
+ /* Gestion de l'annuaire : case « GestionAnnuaire » du compte. Tant que la colonne n'existe pas dans Grist, l'affichage reste inchangé. */
+ function gereAnnuaire(){
+  const l=state.me.lignes||[];if(!live||!l.some(r=>'GestionAnnuaire' in r))return true;
+  const r=l.length===1?l[0]:l.find(x=>x.PersonneUID===state.me.uid);return !!(r&&r.GestionAnnuaire);
+ }
  const canCreate=()=>['Chefferie','Coordination',"Responsable d'entité",'Collaborateur'].includes(meOpt().profil);
  const supUid=m=>m.SuperviseurUID||(byUid('Projets',m.ProjetUID)||{}).SuperviseurUID||(byUid('Projets',m.ProjetUID)||{}).ResponsableUID||'';
  const valUid=m=>m.ValideurUID||(byUid('Projets',m.ProjetUID)||{}).ValideurUID||'';
@@ -118,7 +129,7 @@
  }
  function docsTable(ds,canDel,withCible){
   if(!ds.length)return '<p class="empty">Aucun document pour l’instant.</p>';
-  return `<div class="tablewrap"><table class="rtable"><thead><tr><th>Document</th><th>Type</th><th>Source</th>${withCible?'<th>Rattaché à</th>':''}<th>Ajouté</th><th><span class="sr">Action</span></th></tr></thead><tbody>${ds.map(d=>{const m=d.MissionUID&&byUid('Missions',d.MissionUID);return `<tr><td>${docLink(d)}${d.Description?`<br><small>${esc(d.Description)}</small>`:''}</td><td>${esc(d.Type||'')}</td><td>${tag(d.Source||'Autre','tag-none')}</td>${withCible?`<td>${m?esc(m.Intitule):'Projet'}</td>`:''}<td>${dFr(String(d.AjouteLe||'').slice(0,10))}<br><small>${esc(personne(d.AjouteParUID))}</small></td><td>${canDel(d)?`<button type="button" class="linklike" data-ed="rm-doc" data-id="${d.id}">Retirer</button>`:''}</td></tr>`;}).join('')}</tbody></table></div>`;
+  return `<div class="tablewrap"><table class="rtable"><thead><tr><th>Document</th><th>Type</th><th>Source</th>${withCible?'<th>Rattaché à</th>':''}<th>Ajouté</th><th><span class="sr">Action</span></th></tr></thead><tbody>${ds.map(d=>{const m=d.MissionUID&&byUid('Missions',d.MissionUID);return `<tr><td>${docLink(d)}${d.Description?`<br><small>${esc(d.Description)}</small>`:''}</td><td>${esc(d.Type||'')}</td><td>${tag(d.Source||'Autre','tag-none')}</td>${withCible?`<td>${m?esc(m.Intitule):'Projet'}</td>`:''}<td>${dFr(d.AjouteLe)}<br><small>${esc(personne(d.AjouteParUID))}</small></td><td>${canDel(d)?`<button type="button" class="linklike" data-ed="rm-doc" data-id="${d.id}">Retirer</button>`:''}</td></tr>`;}).join('')}</tbody></table></div>`;
  }
  const isoD=v=>{if(v===null||v===undefined||v==='')return '';if(typeof v==='number')return new Date(v*1000).toISOString().slice(0,10);return String(v).slice(0,10);};
  const cibleKey=o=>o.Titre!==undefined?'ProjetUID':'MissionUID';
@@ -127,7 +138,7 @@
  const pointsDe=o=>(state.pm.NotePoints||[]).filter(n=>n[cibleKey(o)]===o.UID).sort((a,b)=>String(isoD(b.DateNote)).localeCompare(String(isoD(a.DateNote)))||String(b.CreeLe||'').localeCompare(String(a.CreeLe||'')));
  function notePanel(o){
   const mis=o.Titre===undefined,ed=mis?canM(o):canP(o),k=mis?'mission':'projet',ss=sectionsDe(o),ps=pointsDe(o);
-  const sec=ss.length?ss.map((s,i)=>`<article class="nsec"><h4>${i+1}. ${esc(String(s.Titre||'').toLocaleUpperCase('fr-FR'))}</h4><p>${esc(s.Contenu||'').replace(/\n/g,'<br>')}</p>${s.ProchainesEtapes?`<p><strong>Prochaines étapes :</strong><br>${esc(s.ProchainesEtapes).replace(/\n/g,'<br>')}</p>`:''}<small>Mise à jour le ${dFr(String(s.ModifieLe||'').slice(0,10))} par ${esc(personne(s.ModifieParUID))}</small>${ed?` <button type="button" class="linklike" data-ed="edit-section" data-id="${s.id}">Modifier</button>`:''}</article>`).join(''):'<p class="empty">Aucune section. Ajoutez un thème : enjeux, avancement, points ouverts…</p>';
+  const sec=ss.length?ss.map((s,i)=>`<article class="nsec"><h4>${i+1}. ${esc(String(s.Titre||'').toLocaleUpperCase('fr-FR'))}</h4><p>${esc(s.Contenu||'').replace(/\n/g,'<br>')}</p>${s.ProchainesEtapes?`<p><strong>Prochaines étapes :</strong><br>${esc(s.ProchainesEtapes).replace(/\n/g,'<br>')}</p>`:''}<small>Mise à jour le ${dFr(s.ModifieLe)} par ${esc(personne(s.ModifieParUID))}</small>${ed?` <button type="button" class="linklike" data-ed="edit-section" data-id="${s.id}">Modifier</button>`:''}</article>`).join(''):'<p class="empty">Aucune section. Ajoutez un thème : enjeux, avancement, points ouverts…</p>';
   const pts=ps.length?`<h4>Points d’étape figés</h4><ul class="plist">${ps.map(n=>`<li><strong>${dFr(isoD(n.DateNote))}</strong> · ${esc(n.Objet||'Point d’étape')} <small>${esc(personne(n.AuteurUID))}</small> <button type="button" class="linklike" data-ed="view-point" data-id="${n.id}">Ouvrir</button></li>`).join('')}</ul>`:'';
   const b=(a,l,c)=>`<button type="button" class="${c||'secondary btn-s'}" data-ed="${a}" data-${k}="${esc(o.UID)}">${l}</button>`;
   return `<section class="panel"><h3><span>Note de filage <small>${ps.length?pl(ps.length,'point d’étape','points d’étape'):''}</small></span><span class="h3-actions">${ss.length?b('view-note','Voir la note'):''}${ed?b('add-section','+ Section'):''}${ed&&ss.length?menu([b('add-point','Figer un point d’étape',' ')]):''}</span></h3>${sec}${pts}</section>`;
@@ -204,10 +215,10 @@
  }
  const listeCollab=(uids,ed,act,id)=>uids.map(u=>esc(personne(u))+(ed?` <button type="button" class="linklike rm" data-ed="${act}" data-id="${id}" data-uid="${esc(u)}" aria-label="Retirer ${esc(personne(u))}">✕</button>`:'')).join('<br>');
  function projetFiche(p){
-  const ms=missionsDe(p).sort(compact),jal=state.pm.Jalons.filter(j=>j.ProjetUID===p.UID&&!j.MissionUID),acc=state.pm.ProjetsAcces.filter(a=>a.ProjetUID===p.UID&&!(a.PersonneUID&&a.Droit==='Édition')),col=listeCollab(collabsP(p),canP(p),'rm-collab-projet',p.id),a=avancement(p),v=window.PortailValidation.buttons(p);
+  const ms=missionsDe(p).sort(compact),jal=state.pm.Jalons.filter(j=>j.ProjetUID===p.UID&&!j.MissionUID),acc=state.pm.ProjetsAcces.filter(a=>a.ProjetUID===p.UID&&!(a.PersonneUID&&a.Droit==='Édition')),col=listeCollab(collabsP(p),canShare(p),'rm-collab-projet',p.id),a=avancement(p),v=window.PortailValidation.buttons(p);
   const ouvert=!['Terminé','Archivé'].includes(p.Statut),soumettre=v.main.filter(b=>b[2]==='submit'),decider=v.main.filter(b=>b[2]!=='submit');
   return `${fil()}<div class="page-head"><div><h2>${esc(p.Titre)}</h2><p>${esc(ref(p,'P'))} · ${esc(p.Type||'')}</p></div><div class="tags">${statutTag(p.Statut)}${window.PortailValidation.tag(p)}</div></div>
-  ${barre([...decider,...(canP(p)&&ouvert?[[`data-ed="new-mission" data-projet="${esc(p.UID)}"`,'+ Mission']]:[])],[...(canP(p)?[[`data-ed="edit-projet" data-id="${p.id}"`,'Modifier']]:[]),...soumettre],[...(canP(p)?[[`data-ed="add-collab-projet" data-id="${p.id}"`,'Ajouter un collaborateur']]:[]),...v.rare])}
+  ${barre([...decider,...(canP(p)&&ouvert?[[`data-ed="new-mission" data-projet="${esc(p.UID)}"`,'+ Mission']]:[])],[...(canP(p)?[[`data-ed="edit-projet" data-id="${p.id}"`,'Modifier']]:[]),...soumettre],[...(canShare(p)?[[`data-ed="add-collab-projet" data-id="${p.id}"`,'Ajouter un collaborateur']]:[]),...v.rare])}
   ${window.PortailSuivi.bandeau(p)}
   <div class="fiche"><div>
   <section class="panel"><h3><span>Missions <small>${ms.length||''}</small></span></h3>${ms.length?missionTable(ms,false):'<p class="empty">Aucune mission pour l’instant.</p>'}</section>
@@ -231,9 +242,9 @@
   prim.push(...v.main);
   if(ed&&ouverte&&!v.needed&&m.Statut!=='À engager')prim.push([`data-ed="finish" ${id}`,'Terminer']);
   const ech=dFr(m.EcheanceCourante),init=toDate(m.EcheanceInitiale)?dFr(m.EcheanceInitiale):'';
-  const col=listeCollab(collabs(m),ed,'rm-collab',m.id);
+  const col=listeCollab(collabs(m),canShare(m),'rm-collab',m.id);
   return `${fil()}<div class="page-head"><div><h2>${esc(m.Intitule)}</h2><p>${esc(ref(m,'M'))} · ${p?`<button type="button" class="linklike" data-pm-projet="${p.id}">${esc(p.Titre)}</button>`:'Mission ponctuelle'}</p></div><div class="tags">${etat(m)}</div></div>
-  ${barre(prim,ed?[...(ouverte?[[`data-ed="avancement" ${id}`,'Avancement']]:[]),[`data-ed="edit-mission" ${id}`,'Modifier']]:[],[...(window.PortailTaches.proposable(m)?[[`data-tache="ajouter" ${id}`,'Ajouter des tâches']]:[]),...(ed?[[`data-ed="add-collab" ${id}`,'Ajouter un collaborateur']]:[]),...v.rare])}
+  ${barre(prim,ed?[...(ouverte?[[`data-ed="avancement" ${id}`,'Avancement']]:[]),[`data-ed="edit-mission" ${id}`,'Modifier']]:[],[...(window.PortailTaches.proposable(m)?[[`data-tache="ajouter" ${id}`,'Ajouter des tâches']]:[]),...(canShare(m)?[[`data-ed="add-collab" ${id}`,'Ajouter un collaborateur']]:[]),...v.rare])}
   ${window.PortailSuivi.bandeau(m)}
   <div class="fiche"><div>
   <section class="panel"><h3>Contenu</h3>${para('Attendus',m.Attendus)+para('Contexte',m.Contexte)+para('Motif d’attente',m.MotifAttente)+para('Résultat',m.Resultat)||'<p class="empty">À compléter avec « Modifier ».</p>'}</section>
@@ -280,5 +291,5 @@
  }
  const baseLoad=load;
  load=async function(){await baseLoad();try{await loadPM();}catch(e){state.error='Lecture des projets et missions impossible : '+(e.message||e);state.ready=true;}};
- window.PortailTravaux={state,ensure,travauxView,reset,helpers:{pl,menu,sectionsDe,pointsDe,rolesDe,canM,canMG,canP,canPG,canCreate,supUid,valUid,collabs,concernes,avM,meOpt,loadPM,retard,sansEch,closed,avancement,isMineM,isMineP,inService,isChef,myEntites,personne,entite,ref,dFr,toDate,tag,statutTag,etat,missionsDe,byUid,compact,today,docsDe,docsProjet,docLink,collabsP,espaceService},STATUTS_MISSION};
+ window.PortailTravaux={state,ensure,travauxView,reset,helpers:{pl,menu,sectionsDe,pointsDe,rolesDe,canM,canMG,canP,canPG,canShare,canCreate,gereAnnuaire,supUid,valUid,collabs,concernes,avM,meOpt,loadPM,retard,sansEch,closed,avancement,isMineM,isMineP,inService,isChef,myEntites,personne,entite,ref,dFr,jourDe,jourCourant,toDate,tag,statutTag,etat,missionsDe,byUid,compact,today,docsDe,docsProjet,docLink,collabsP,espaceService},STATUTS_MISSION};
 })();

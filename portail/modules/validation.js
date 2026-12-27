@@ -18,6 +18,17 @@
   return canSubmit&&!closed?['submit']:[];
  }
 
+ /* Une validation porte sur un contenu : elle tombe si la cible est rouverte ou si ce contenu change ensuite.
+    Une soumission en attente tombe seulement à la réouverture : le valideur se prononce sur le texte à jour. */
+ const CONTENU={Missions:['Intitule','Attendus','Resultat'],Projets:['Titre','Objectifs','Attendus']};
+ const NOMS={Intitule:'intitulé',Titre:'titre',Objectifs:'objectifs',Attendus:'attendus',Resultat:'résultat'};
+ function retrait({table,state,closed,rouvre,champs,motif}){
+  if(!['Validée','Soumise'].includes(state))return '';
+  if(rouvre)return 'Réouverture'+(motif?' : '+motif:'');
+  const touches=CONTENU[table].filter(k=>champs.includes(k));
+  return state==='Validée'&&!closed&&touches.length?'Contenu modifié après validation : '+touches.map(k=>NOMS[k]).join(', '):'';
+ }
+
  /* ---------- Contexte d'une cible (mission ou projet) ---------- */
  const T=()=>window.PortailTravaux,H=()=>T().helpers,S=()=>T().state,E=()=>window.PortailEdition;
  const isMission=o=>o.Titre===undefined;
@@ -50,7 +61,7 @@
   const c=contexte(o),h=H();
   const intro=!c.validator?'Aucun valideur désigné : la clôture ne requiert pas de validation.':!c.needed?'Le valideur est le responsable : aucune validation distincte n’est requise.':esc(c.state||(c.mis?'Pas encore soumise':'Pas encore soumis'));
   if(!c.needed&&!c.list.length)return '';
-  const log=c.list.length?`<ul class="plist">${c.list.slice().reverse().map(e=>`<li><strong>${esc(e.Decision)}</strong> · ${h.dFr(String(e.Le||'').slice(0,10))} · ${esc(h.personne(e.AuteurUID))}${e.Commentaire?`<br><small>${esc(e.Commentaire)}</small>`:''}</li>`).join('')}</ul>`:'';
+  const log=c.list.length?`<ul class="plist">${c.list.slice().reverse().map(e=>`<li><strong>${esc(e.Decision)}</strong> · ${h.dFr(e.Le)} · ${esc(h.personne(e.AuteurUID))}${e.Commentaire?`<br><small>${esc(e.Commentaire)}</small>`:''}</li>`).join('')}</ul>`:'';
   return `<section class="panel"><h3>Validation</h3><p>${intro}</p>${log}</section>`;
  }
 
@@ -105,5 +116,5 @@
   return b.dataset.val==='close'?close(o):form(o,b.dataset.val);
  });
 
- window.PortailValidation={history,stateOf,required,actions,contexte,buttons,panel,tag:tagHtml,pending};
+ window.PortailValidation={history,stateOf,required,actions,retrait,event,contexte,buttons,panel,tag:tagHtml,pending};
 })();

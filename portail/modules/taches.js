@@ -27,7 +27,7 @@
 
  /* ---------- Contexte ---------- */
  const H=()=>window.PortailTravaux.helpers,S=()=>window.PortailTravaux.state,E=()=>window.PortailEdition;
- const jourLocal=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ const jourLocal=d=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris'}).format(d);
  const aujourdhui=()=>jourLocal(new Date());
  /* Masquées tant que la colonne n'existe pas dans Grist. */
  const active=()=>!live||S().pm.Missions.some(m=>'Taches' in m);

@@ -11,6 +11,8 @@
 
  const isMission=o=>o.Titre===undefined;
  const iso=v=>v===null||v===undefined||v===''?'':typeof v==='number'?new Date(v*1000).toISOString():String(v);
+ /* Jour civil à Paris d'un horodatage ; une date seule est inchangée. */
+ const jour=v=>{const s=iso(v);if(!s.includes('T'))return s.slice(0,10);const d=new Date(s);return isNaN(d)?s.slice(0,10):new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris'}).format(d);};
  const lire=t=>{try{return JSON.parse(t)||{};}catch(e){return {};}};
 
  /* ---------- Logique pure ---------- */
@@ -52,9 +54,9 @@
  /* Jour de clôture : colonne DateCloture (remplie par Grist) ; à défaut, dernière clôture inscrite au journal. */
  function jourCloture(m,historique){
   if(m.Statut!=='Terminée')return '';
-  if(m.DateCloture)return iso(m.DateCloture).slice(0,10);
+  if(m.DateCloture)return jour(m.DateCloture);
   const clos=(historique||[]).filter(x=>x.UIDCible===m.UID&&x.TableCible==='Missions'&&(['Clôture après validation','Validation'].includes(x.Action)||(lire(x.Changements).Statut||[])[1]==='Terminée')).map(x=>iso(x.Date)).sort();
-  return (clos.pop()||'').slice(0,10);
+  return jour(clos.pop()||'');
  }
  /* Bilan d'une année : missions à échéance dans l'année (et part terminée), missions closes dans l'année quelle que soit leur échéance. */
  function bilanAnnuel(missions,annee,historique){
@@ -74,7 +76,7 @@
 
  /* ---------- Affichage ---------- */
  const H=()=>window.PortailTravaux.helpers,S=()=>window.PortailTravaux.state;
- const dFr=v=>v?H().dFr(v.slice(0,10)):'';
+ const dFr=v=>v?H().dFr(v):'';
  const sources=()=>({historique:S().pm.Historique,validations:S().pm.Validations,avis:S().pm.Avis});
  const liste=o=>evenements(o,sources(),{personne:H().personne});
  function bandeau(o){

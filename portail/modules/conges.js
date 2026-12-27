@@ -253,7 +253,7 @@
   return E().apply(l.map(x=>['UpdateRecord','Absences',x.id,{Statut:'Annulée'}]),'Occurrences annulées.');
  }
  function detail(a){
-  const ac=actions(a),qui=(u,le,t)=>u?`<p class="muted pre">${esc(H().personne(u))}, le ${H().dFr(String(le).slice(0,10))}${t?' : '+esc(t):''}</p>`:'';
+  const ac=actions(a),qui=(u,le,t)=>u?`<p class="muted pre">${esc(H().personne(u))}, le ${H().dFr(le)}${t?' : '+esc(t):''}</p>`:'';
   openDialog(a.Type,`<p><strong>${esc(H().personne(a.PersonneUID))}</strong> ${etat(a)}</p><p>${esc(periode(a))} · ${duree(a)}</p>${a.Commentaire?`<p class="pre">${esc(a.Commentaire)}</p>`:''}${texte(a.Anomalies)?`<p class="muted pre">${esc(texte(a.Anomalies))}</p>`:''}${a.Motif?`<p class="contexte pre">Motif de l’exception : ${esc(a.Motif)}</p>`:''}
    ${qui(texte(a.AvisServiceParUID),a.AvisServiceLe,texte(a.AvisService))}${qui(texte(a.DecisionParUID),a.DecisionLe,texte(a.Decision))}<div class="actions">${ac.map(([k,t],i)=>`<button type="button" class="${i?'secondary':''}" data-conge="${k}" data-id="${a.id}">${t}</button>`).join('')}</div>`);
  }

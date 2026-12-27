@@ -8,7 +8,7 @@
  const ORIGINES=['Chefferie','Coordination','Auto-saisie','Courriel','Réunion','Autre'],TYPES_P=['Projet ponctuel','Activité permanente','Projet annuel','Projet transverse','Dossier stratégique'];
  const ATTENTES=['En attente interne','En attente externe','Suspendue','Annulée'];
  let busy=false;
- const stamp=p=>{const a=new Uint16Array(1);crypto.getRandomValues(a);return p+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+a[0].toString(16).padStart(4,'0');};
+ const stamp=p=>{const a=new Uint16Array(1);crypto.getRandomValues(a);return p+H.jourCourant().replace(/-/g,'')+'-'+a[0].toString(16).padStart(4,'0');};
  const nowIso=()=>new Date().toISOString();
  const isoDay=v=>{if(v===null||v===undefined||v==='')return '';if(typeof v==='number')return new Date(v*1000).toISOString().slice(0,10);return String(v).slice(0,10);};
  const dateOut=s=>!s?null:(live?Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/1000:s);
@@ -52,24 +52,28 @@
  /* Travail créé depuis le plan : le service pilote est celui de l'effet, hors niveau bureau. */
  const deLEffet=a=>a&&a.EntiteUID!=='E:DGSCGC:BPAC'?a.EntiteUID:monService();
 
+ /* Rappel en tête de formulaire lorsqu'une validation est acquise et que la cible reste ouverte. */
+ const alerteValidee=o=>{if(!o)return '';const c=window.PortailValidation.contexte(o);return c.state==='Validée'&&!c.closed?`<p class="contexte">${c.mis?'Mission validée':'Projet validé'} : modifier ${c.mis?'l’intitulé, les attendus ou le résultat':'le titre, les objectifs ou les attendus'} annule la validation.</p>`:'';};
+
  /* ---------- Mission ---------- */
  function missionForm(m,projetUid,effet){
   const edit=!!m,gest=edit?H.canMG(m):true,chef=['Chefferie','Coordination'].includes(H.meOpt().profil),own=H.meOpt().profil==='Collaborateur'&&!edit;
-  const projets=S.pm.Projets.filter(p=>H.canP(p)).map(p=>[p.UID,H.ref(p,'P')+' · '+p.Titre]);
+  const projets=S.pm.Projets.filter(p=>H.canP(p)&&(!edit||!['Terminé','Archivé'].includes(p.Statut))).map(p=>[p.UID,H.ref(p,'P')+' · '+p.Titre]);
   const pu=edit?m.ProjetUID:(projetUid||'');const pr=S.pm.Projets.find(p=>p.UID===pu);
   const x=m||{Statut:'À engager',Priorite:'Normale',Visibilite:'Service',Origine:chef?'Chefferie':'Auto-saisie',EntitePiloteUID:pr?pr.EntitePiloteUID:deLEffet(effet),ActionUID:effet?effet.UID:'',ResponsableUID:S.me.uid};
   const planSel=window.PortailPlan.linkable('Missions')?field('Plan d’action',`<select name="ActionUID">${window.PortailPlan.options(x.ActionUID)}</select>`,'Effet concourant que ce travail alimente.'):'';
+  const rattachable=edit&&!pu&&gest&&projets.length>0;
   dlg(edit?'Modifier la mission':'Nouvelle mission',
-   (effet?`<p class="contexte">Alimente l’effet : <strong>${esc(window.PortailPlan.nameOf(effet.UID))}</strong></p>`:'')+
+   alerteValidee(m)+(effet?`<p class="contexte">Alimente l’effet : <strong>${esc(window.PortailPlan.nameOf(effet.UID))}</strong></p>`:'')+
    field('Intitulé *',text('Intitule',x.Intitule,true))+
    (edit?`<div class="ed-grid">${field('Statut',sel('Statut',T.STATUTS_MISSION,x.Statut))}${field('Avancement (%)',`<input type="number" name="Avancement" min="0" max="100" step="5" value="${H.avM(x)}">`)}</div>${field('Résultat *',area('Resultat',x.Resultat),'Obligatoire pour terminer la mission.')}`:'')+
    field('Attendus',area('Attendus',x.Attendus))+
-   `<div class="ed-grid">${field('Responsable *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||own))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,'— Choisir —'))}
-   ${field('Échéance',date('EcheanceCourante',x.EcheanceCourante))}${field('Projet',edit?`<input value="${esc(pu?(pr?pr.Titre:pu):'Mission ponctuelle')}" disabled>`:sel('ProjetUID',projets,pu,'Mission ponctuelle (sans projet)'))}</div>`+
+   `<div class="ed-grid">${field('Responsable *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||own))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,'— Choisir —',!gest))}
+   ${field('Échéance',date('EcheanceCourante',x.EcheanceCourante))}${field('Projet',edit&&!rattachable?`<input value="${esc(pu?(pr?pr.Titre:pu):'Mission ponctuelle')}" disabled>`:sel('ProjetUID',projets,pu,'Mission ponctuelle (sans projet)'),rattachable?'Le rattachement est définitif. Les membres du projet accéderont à la mission, sauf visibilité « Restreint » ou « Chefferie ».':'')}</div>`+
    (edit?field('Motif du changement *',area('Motif',''),'Demandé pour un report d’échéance, une attente, une suspension, une annulation ou une réouverture.'):'')+
    plusOptions(field('Contexte',area('Contexte',x.Contexte))+planSel+
    `<div class="ed-grid">${field('Début',date('DateDebut',x.DateDebut))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Celui du projet',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Celui du projet',!gest))}
-   ${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite))}${field('Origine',sel('Origine',ORIGINES,x.Origine))}
+   ${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite,undefined,!gest),gest?'':'Modifiable par le responsable ou le superviseur.')}${field('Origine',sel('Origine',ORIGINES,x.Origine))}
    ${window.PortailRecurrence.available()?field('Récurrence',sel('Recurrence',Object.keys(window.PortailRecurrence.PERIODS),x.Recurrence,'Aucune'),'La clôture lance l’occurrence suivante.')+field('Fin de la récurrence',date('RecurrenceFin',x.RecurrenceFin),'Vide : sans limite.'):''}</div>`),
    edit?'':'<button type="submit" name="demarrer" class="secondary">Créer et démarrer</button>'
   );
@@ -78,7 +82,7 @@
   /* N'affiche que les champs utiles à la situation. */
   const accorde=()=>{const f=$('#ed-form'),v=n=>val(f,n);montre('RecurrenceFin',!!v('Recurrence'));if(!edit)return;
    const st=v('Statut'),old=isoDay(m.EcheanceCourante);
-   montre('Motif',(old&&v('EcheanceCourante')!==old)||(st!==m.Statut&&(ATTENTES.includes(st)||m.Statut==='Terminée')));montre('Resultat',st==='Terminée'||!!m.Resultat);};
+   montre('Motif',(old&&v('EcheanceCourante')!==old)||(st!==m.Statut&&(ATTENTES.includes(st)||H.closed(m))));montre('Resultat',st==='Terminée'||!!m.Resultat);};
   $('#ed-form').addEventListener('input',accorde);accorde();
   $('#ed-form').onsubmit=ev=>{ev.preventDefault();saveMission(m,ev.target,ev.submitter&&ev.submitter.name==='demarrer',!!effet);};
  }
@@ -95,7 +99,7 @@
   if(rec&&recFin&&recFin<ech)return err('La fin de la récurrence ne peut pas précéder l’échéance.');
   const now=nowIso();
   if(!m){
-   const today=now.slice(0,10);
+   const today=H.jourCourant();
    if(demarrer&&deb>today)return err('Le début prévu est postérieur à aujourd’hui : corrigez la date ou choisissez « Enregistrer ».');
    const debut=deb||(demarrer&&(!ech||ech>=today)?today:'');
    const uid=stamp('MIS:'),fields={UID:uid,ProjetUID:v('ProjetUID'),Intitule:v('Intitule'),ResponsableUID:resp,EntitePiloteUID:v('EntitePiloteUID'),Statut:demarrer?'En cours':'À engager',Priorite:v('Priorite'),Visibilite:v('Visibilite'),
@@ -108,10 +112,11 @@
   }
   const cur=await fresh('Missions',m.id);
   if(!cur||String(cur.Version||1)!==String(m.Version||1))return err('Cette mission a été modifiée entre-temps. Fermez, actualisez les données puis recommencez.');
-  const statut=v('Statut'),motif=v('Motif'),diff={},upd={};
+  const statut=v('Statut'),motif=v('Motif'),diff={},upd={},gest=H.canMG(m),rouvre=H.closed(m)&&!H.closed({Statut:statut});
   const set=(k,nv,ov)=>{if(String(nv??'')!==String(ov??'')){upd[k]=nv;diff[k]=[ov??'',nv??''];}};
   set('Intitule',v('Intitule'),m.Intitule);set('Contexte',v('Contexte'),m.Contexte);set('Attendus',v('Attendus'),m.Attendus);set('Origine',v('Origine'),m.Origine);set('Priorite',v('Priorite'),m.Priorite);set('Visibilite',v('Visibilite'),m.Visibilite);
   set('EntitePiloteUID',v('EntitePiloteUID'),m.EntitePiloteUID);
+  if(!m.ProjetUID&&f.elements.ProjetUID)set('ProjetUID',v('ProjetUID'),'');
   if(!f.elements.ResponsableUID.disabled)set('ResponsableUID',resp,m.ResponsableUID);
   if(!f.elements.SuperviseurUID.disabled)set('SuperviseurUID',v('SuperviseurUID'),m.SuperviseurUID);
   if(!f.elements.ValideurUID.disabled)set('ValideurUID',v('ValideurUID'),m.ValideurUID);
@@ -123,7 +128,7 @@
    if(c.needed&&c.state!=='Validée')return err('Cette mission a un valideur : soumettez-la à validation avant de la terminer.');
   }
   if(statut!==m.Statut){
-   if((ATTENTES.includes(statut)||m.Statut==='Terminée')&&!motif)return err('Un motif est obligatoire pour ce changement de statut.');
+   if((ATTENTES.includes(statut)||H.closed(m))&&!motif)return err('Un motif est obligatoire pour ce changement de statut.');
    if(statut==='Terminée'&&!v('Resultat'))return err('Le résultat est obligatoire pour terminer une mission.');
    upd.Statut=statut;diff.Statut=[m.Statut,statut,motif];upd.MotifAttente=ATTENTES.includes(statut)?motif:'';
    if(statut==='Terminée'){upd.Avancement=100;diff.Avancement=[H.avM(m),100];}
@@ -137,10 +142,14 @@
    if(rec&&(!m.SerieUID||rec!==m.Recurrence)){upd.SerieUID=m.SerieUID||stamp('SER:');upd.SerieAncre=dateOut(ech);}
   }
   const av=Math.min(100,Math.max(0,Math.round(Number(v('Avancement'))||0)));
+  if(rouvre&&m.Statut==='Terminée'&&av===100)return err('Indiquez le nouvel avancement : une mission rouverte n’est plus réalisée à 100 %.');
   if(!('Avancement' in upd)&&av!==H.avM(m)){upd.Avancement=av;diff.Avancement=[H.avM(m),av];}
   if(!Object.keys(upd).length)return err('Aucune modification à enregistrer.');
+  const c=window.PortailValidation.contexte(m),annule=window.PortailValidation.retrait({table:'Missions',state:c.state,closed:c.closed,rouvre,champs:Object.keys(upd),motif:motif});
+  if(annule&&!gest)return err('Cette mission est validée : seuls son responsable et son superviseur peuvent la rouvrir ou en modifier le contenu.');
+  if(annule&&statut==='Terminée')return err('Le contenu a changé depuis la validation : enregistrez-le sans clore, puis soumettez-le de nouveau.');
   upd.ModifieLe=now;upd.Version=Number(m.Version||1)+1;
-  if(await apply([['UpdateRecord','Missions',m.id,upd],journal('Missions',m.UID,m.id,'Modification',diff)],'Mission enregistrée.'))await window.PortailRecurrence.afterClose(m.id);
+  if(await apply([['UpdateRecord','Missions',m.id,upd],...(annule?[window.PortailValidation.event(m,'Retrait',annule)]:[]),journal('Missions',m.UID,m.id,'Modification',diff)],'Mission enregistrée.'+(annule?' La validation est annulée : soumettez-la de nouveau.':'')))await window.PortailRecurrence.afterClose(m.id);
  }
  function avancementForm(m){
   dlg('Avancement de la mission',`<p><strong>${esc(m.Intitule)}</strong></p>${field('Réalisation (%)',`<input type="range" name="Avancement" min="0" max="100" step="5" value="${H.avM(m)}" oninput="this.nextElementSibling.textContent=this.value+' %'"><output>${H.avM(m)} %</output>`,'À 100 %, la mission reste ouverte : utilisez « Terminer » ou la validation pour la clore.')}`);
@@ -153,7 +162,7 @@
  const perimee=async m=>{const cur=await fresh('Missions',m.id);return !cur||String(cur.Version||1)!==String(m.Version||1);};
  async function demarrer(m){
   if(await perimee(m))return say('Mission modifiée entre-temps : actualisez les données.');
-  const now=nowIso(),jour=now.slice(0,10),ech=isoDay(m.EcheanceCourante),upd={Statut:'En cours',ModifieLe:now,Version:Number(m.Version||1)+1};
+  const now=nowIso(),jour=H.jourCourant(),ech=isoDay(m.EcheanceCourante),upd={Statut:'En cours',ModifieLe:now,Version:Number(m.Version||1)+1};
   if(!isoDay(m.DateDebut)&&(!ech||ech>=jour))upd.DateDebut=dateOut(jour);
   await apply([['UpdateRecord','Missions',m.id,upd],journal('Missions',m.UID,m.id,'Démarrage',{Statut:[m.Statut,'En cours']})],'Mission démarrée.');
  }
@@ -190,14 +199,14 @@
   const fixedResp=!edit&&!chef;
   const planSel=window.PortailPlan.linkable('Projets')?field('Plan d’action',`<select name="ActionUID">${window.PortailPlan.options(x.ActionUID)}</select>`,'Effet concourant que ce travail alimente.'):'';
   dlg(edit?'Modifier le projet':'Nouveau projet',
-   (effet?`<p class="contexte">Alimente l’effet : <strong>${esc(window.PortailPlan.nameOf(effet.UID))}</strong></p>`:'')+
+   alerteValidee(p)+(effet?`<p class="contexte">Alimente l’effet : <strong>${esc(window.PortailPlan.nameOf(effet.UID))}</strong></p>`:'')+
    field('Titre *',text('Titre',x.Titre,true))+
    (edit?field('Statut',sel('Statut',STATUTS_P,x.Statut))+field('Motif du changement *',area('Motif','')):'')+
    field('Objectifs',area('Objectifs',x.Objectifs))+field('Attendus (livrables et résultats)',area('Attendus',x.Attendus))+
-   `<div class="ed-grid">${field('Responsable *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||fixedResp))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,'— Choisir —'))}
+   `<div class="ed-grid">${field('Responsable *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||fixedResp))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,'— Choisir —',!gest))}
    ${field('Début',date('DateDebut',x.DateDebut))}${field('Fin prévue',date('DateFin',x.DateFin),'Vide pour une activité permanente.')}</div>`+
    plusOptions(field('Contexte',area('Contexte',x.Contexte))+planSel+
-   `<div class="ed-grid">${field('Type',sel('Type',TYPES_P,x.Type))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Le responsable',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Aucun',!gest))}${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite))}</div>`)
+   `<div class="ed-grid">${field('Type',sel('Type',TYPES_P,x.Type))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Le responsable',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Aucun',!gest))}${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite,undefined,!gest),gest?'':'Modifiable par le responsable ou le superviseur.')}</div>`)
   );
   window.PortailDisponibilite.formulaire($('#ed-form'),{personne:'ResponsableUID',debut:'DateDebut',fin:'DateFin',service:'EntitePiloteUID'});
   if(edit){const accorde=()=>montre('Motif',val($('#ed-form'),'Statut')!==p.Statut);$('#ed-form').addEventListener('input',accorde);accorde();}
@@ -234,8 +243,12 @@
    upd.Statut=st;diff.Statut=[p.Statut,st,v('Motif')];
   }
   if(!Object.keys(upd).length)return err('Aucune modification à enregistrer.');
+  const statut=st,gest=H.canPG(p),clos=['Terminé','Archivé'],rouvre=clos.includes(p.Statut)&&!clos.includes(st);
+  const c=window.PortailValidation.contexte(p),annule=window.PortailValidation.retrait({table:'Projets',state:c.state,closed:c.closed,rouvre,champs:Object.keys(upd),motif:v('Motif')});
+  if(annule&&!gest)return err('Ce projet est validé : seuls son responsable et son superviseur peuvent le rouvrir ou en modifier le contenu.');
+  if(annule&&statut==='Terminé')return err('Le contenu a changé depuis la validation : enregistrez-le sans clore, puis soumettez-le de nouveau.');
   upd.ModifieLe=now;upd.Version=Number(p.Version||1)+1;
-  await apply([['UpdateRecord','Projets',p.id,upd],journal('Projets',p.UID,p.id,'Modification',diff)],'Projet enregistré.');
+  await apply([['UpdateRecord','Projets',p.id,upd],...(annule?[window.PortailValidation.event(p,'Retrait',annule)]:[]),journal('Projets',p.UID,p.id,'Modification',diff)],'Projet enregistré.'+(annule?' La validation est annulée : soumettez-le de nouveau.':''));
  }
 
 
@@ -291,7 +304,7 @@
  }
 
  /* ---------- Note de filage : sections thématiques, points d'étape figés, format note DGSCGC ---------- */
- const today=()=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris'}).format(new Date());
+ const today=H.jourCourant;
  const cibleDe=(mu,pu)=>mu?S.pm.Missions.find(m=>m.UID===mu):S.pm.Projets.find(p=>p.UID===pu);
  const nomCible=c=>c?(c.Intitule||c.Titre||''):'';
  const jourFr=iso=>new Date((iso||today())+'T12:00:00').toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'long'});

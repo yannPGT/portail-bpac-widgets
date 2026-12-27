@@ -4,10 +4,15 @@
  'use strict';
  const SECTION={home:'home',projets:'travaux',missions:'travaux',charge:'travaux',apps:'apps',plan:'plan',planning:'planning',directory:'annuaire',organisation:'annuaire',updates:'annuaire'};
  const SUB=[['directory','Annuaire'],['organisation','Organisation'],['updates','Actualisation']];
+ const gere=()=>window.PortailTravaux.helpers.gereAnnuaire();
+ /* Écriture dans l'annuaire réservée à ses gestionnaires ; Grist applique la même règle. */
+ const entiteBase=canEditEntity,ecritBase=canEdit;
+ canEditEntity=function(e){return gere()&&entiteBase(e);};
+ canEdit=function(table,id,fields){return (gere()||table==='Historique')&&ecritBase(table,id,fields);};
  const previousRender=render;
  render=function(){
   const nat=typeof isNational==='function'&&isNational();
-  if(tab==='organisation'&&!nat)tab='directory';
+  if((tab==='organisation'&&!nat)||(tab==='updates'&&!gere()))tab='directory';
   const sec=SECTION[tab]||'home';
   document.querySelectorAll('[data-section]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.section===sec)));
   $('#my-territory').hidden=sec!=='annuaire';
@@ -25,11 +30,12 @@
  /* Annuaire : même en-tête que Travaux (titre, rubriques, action). Rejoué à chaque recherche, car la liste se redessine. */
  function annuaire(){
   const v=$('#view'),nat=typeof isNational==='function'&&isNational();
+  if(!gere())v.querySelectorAll('[data-confirm],[data-edit],[data-add],[data-orgedit],#review-phone-corrections').forEach(b=>b.remove());
   if(SECTION[tab]!=='annuaire'||v.querySelector('.annu-head'))return;
   const mail=$('#bulk-generic-mail'),tel=$('#review-phone-corrections'),h=v.querySelector('h2'),blocs=[mail,tel].filter(Boolean).map(b=>b.parentElement);
   if(h)h.remove();
   const bar=document.createElement('div');bar.className='page-head annu-head';
-  bar.innerHTML=`<h2>Annuaire</h2><div class="seg" role="group" aria-label="Rubriques de l’annuaire">${SUB.filter(([k])=>k!=='organisation'||nat).map(([k,t])=>`<button type="button" data-sub="${k}" aria-pressed="${tab===k}">${t}</button>`).join('')}</div>`;
+  bar.innerHTML=`<h2>Annuaire</h2><div class="seg" role="group" aria-label="Rubriques de l’annuaire">${SUB.filter(([k])=>k==='organisation'?nat:k!=='updates'||gere()).map(([k,t])=>`<button type="button" data-sub="${k}" aria-pressed="${tab===k}">${t}</button>`).join('')}</div>`;
   if(mail||tel){
    const d=document.createElement('div');d.className='h3-actions push';
    if(mail){mail.textContent='Courriel groupé';mail.className='secondary';d.append(mail);}
