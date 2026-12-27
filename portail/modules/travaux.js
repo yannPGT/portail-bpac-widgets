@@ -2,7 +2,7 @@
    Les droits sont portés par les règles d'accès Grist : le widget n'affiche que les lignes que Grist renvoie. */
 (function(){
  'use strict';
- const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis'];
+ const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique'];
  const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
  const state={missing:new Set(),pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
   me:{options:[],uid:'',error:'',loaded:false},
@@ -205,11 +205,13 @@
   const ouvert=!['Terminé','Archivé'].includes(p.Statut),soumettre=v.main.filter(b=>b[2]==='submit'),decider=v.main.filter(b=>b[2]!=='submit');
   return `${fil()}<div class="page-head"><div><h2>${esc(p.Titre)}</h2><p>${esc(ref(p,'P'))} · ${esc(p.Type||'')}</p></div><div class="tags">${statutTag(p.Statut)}${window.PortailValidation.tag(p)}</div></div>
   ${barre([...decider,...(canP(p)&&ouvert?[[`data-ed="new-mission" data-projet="${esc(p.UID)}"`,'+ Mission']]:[])],[...(canP(p)?[[`data-ed="edit-projet" data-id="${p.id}"`,'Modifier']]:[]),...soumettre],[...(canP(p)?[[`data-ed="add-collab-projet" data-id="${p.id}"`,'Ajouter un collaborateur']]:[]),...v.rare])}
+  ${window.PortailSuivi.bandeau(p)}
   <div class="fiche"><div>
   <section class="panel"><h3><span>Missions <small>${ms.length||''}</small></span></h3>${ms.length?missionTable(ms,false):'<p class="empty">Aucune mission pour l’instant.</p>'}</section>
   ${ms.length||jal.length?`<section class="panel"><h3>Calendrier</h3>${ganttHtml(lignesProjet(p),'Gantt du projet '+p.Titre,'Aucune mission ni jalon à représenter.')}</section>`:''}
   <section class="panel"><h3>Cadre du projet</h3>${p.Contexte===undefined||p.Contexte===null?'<p class="empty">Réservé aux membres du projet.</p>':para('Contexte',p.Contexte)+para('Objectifs',p.Objectifs)+para('Attendus',p.Attendus)||'<p class="empty">À compléter avec « Modifier ».</p>'}</section>
   ${window.PortailAvis.panel(p)}
+  ${window.PortailSuivi.panel(p)}
   ${notePanel(p)}
   ${docsPanel(p,docsProjet(p),canP(p),d=>canPG(p)||d.AjouteParUID===state.me.uid,`data-projet="${esc(p.UID)}"`,true)}
   </div><aside>
@@ -229,10 +231,12 @@
   const col=listeCollab(collabs(m),ed,'rm-collab',m.id);
   return `${fil()}<div class="page-head"><div><h2>${esc(m.Intitule)}</h2><p>${esc(ref(m,'M'))} · ${p?`<button type="button" class="linklike" data-pm-projet="${p.id}">${esc(p.Titre)}</button>`:'Mission ponctuelle'}</p></div><div class="tags">${etat(m)}</div></div>
   ${barre(prim,ed?[...(ouverte?[[`data-ed="avancement" ${id}`,'Avancement']]:[]),[`data-ed="edit-mission" ${id}`,'Modifier']]:[],[...(ed?[[`data-ed="add-collab" ${id}`,'Ajouter un collaborateur']]:[]),...v.rare])}
+  ${window.PortailSuivi.bandeau(m)}
   <div class="fiche"><div>
   <section class="panel"><h3>Contenu</h3>${para('Attendus',m.Attendus)+para('Contexte',m.Contexte)+para('Motif d’attente',m.MotifAttente)+para('Résultat',m.Resultat)||'<p class="empty">À compléter avec « Modifier ».</p>'}</section>
   ${window.PortailRecurrence.panel(m)}
   ${window.PortailAvis.panel(m)}
+  ${window.PortailSuivi.panel(m)}
   ${notePanel(m)}
   ${docsPanel(m,docsDe(m),ed,d=>canMG(m)||d.AjouteParUID===state.me.uid,`data-mission="${esc(m.UID)}"`,false)}
   </div><aside>
