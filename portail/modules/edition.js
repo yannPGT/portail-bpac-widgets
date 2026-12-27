@@ -240,17 +240,25 @@
  function docForm(missionUid,projetUid,defType='Document'){
   const service=H.espaceService(),dossier=defType==='Espace documentaire';
   const cible=missionUid?(S.pm.Missions.find(m=>m.UID===missionUid)||{}).Intitule:(S.pm.Projets.find(p=>p.UID===projetUid)||{}).Titre;
-  dlg(dossier?'Dossier partagé':'Document ou lien',`<p>Rattaché à : <strong>${esc(cible||'')}</strong></p>${service?`<p><a href="${esc(service)}" target="_blank" rel="noopener noreferrer">Ouvrir « Fichiers » du service</a> : ouvrez le ${dossier?'dossier':'document'} voulu, copiez son adresse et collez-la ci-dessous.</p>`:''}${field('Titre *',text('Titre',dossier?cible||'':'',true))}${field('Adresse ou chemin',text('Url','',false),'https://… (Fichiers, Resana, site) ou chemin réseau \\\\serveur\\dossier\\fichier.')}
-   <div class="ed-grid">${field('Source',sel('Source',SOURCES,service?'Fichiers':'Resana'))}${field('Type',sel('Type',TYPES_DOC,defType),dossier?'':'Choisissez « Espace documentaire » pour le dossier partagé du travail.')}</div>${field('Description',area('Description',''))}${defType==='Espace documentaire'?'':field('Ou déposer un fichier','<input type="file" name="FichierDepose">','Stocké dans le document Grist (10 Mo maximum). Indiquez une adresse, un fichier, ou les deux.')}`);
+  const sources=dossier?SOURCES.filter(x=>x!=='Dépôt Grist'):SOURCES;
+  dlg(dossier?'Dossier partagé':'Document ou lien',`<p>Rattaché à : <strong>${esc(cible||'')}</strong></p>${field('Source',sel('Source',sources,'Fichiers'))}
+   <div data-si="Fichiers"><p><a class="ouvrir-fichiers" href="${esc(service||'https://fichiers.numerique.gouv.fr/')}" target="_blank" rel="noopener noreferrer">${service?'Ouvrir l’espace « Fichiers » du BPAC':'Ouvrir « Fichiers »'} ↗</a><br><small>Ouvrez le ${dossier?'dossier':'dossier ou le document'} voulu, copiez son adresse, puis collez-la ci-dessous.</small></p></div>
+   <div data-si="adresse">${field('Adresse ou chemin *',text('Url','',false),'https://… ou chemin réseau \\\\serveur\\dossier\\fichier')}</div>
+   ${dossier?'':`<div data-si="Dépôt Grist">${field('Fichier à déposer *','<input type="file" name="FichierDepose">','Stocké dans le document Grist (10 Mo maximum).')}</div>`}
+   ${field('Titre *',text('Titre',dossier?cible||'':'',true))}${field('Type',sel('Type',TYPES_DOC,defType),dossier?'':'« Espace documentaire » désigne le dossier partagé du travail.')}${field('Description',area('Description',''))}`);
+  const form=$('#ed-form'),depot=()=>form.elements.Source.value==='Dépôt Grist';
+  const adapter=()=>form.querySelectorAll('[data-si]').forEach(z=>{const k=z.dataset.si;z.hidden=k==='adresse'?depot():k!==form.elements.Source.value;});
+  form.elements.Source.onchange=adapter;adapter();
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=n=>val(f,n);err('');
    if(!v('Titre'))return err('Le titre est obligatoire.');
-   const fic=f.elements.FichierDepose&&f.elements.FichierDepose.files[0];
-   if(!v('Url')&&!fic)return err('Indiquez une adresse ou déposez un fichier.');
-   if(v('Url')&&!urlOk(v('Url')))return err('Adresse non reconnue : utilisez https://, file:// ou un chemin réseau \\\\serveur\\dossier.');
+   const fic=depot()&&f.elements.FichierDepose.files[0],url=depot()?'':v('Url');
+   if(depot()&&!fic)return err('Choisissez le fichier à déposer.');
+   if(!depot()&&!url)return err('Indiquez l’adresse du document.');
+   if(url&&!urlOk(url))return err('Adresse non reconnue : utilisez https://, file:// ou un chemin réseau \\\\serveur\\dossier.');
    if(fic&&fic.size>MAX_FICHIER)return err('Fichier trop volumineux (10 Mo maximum).');
    const uid=stamp('DOC:');
    let fichier;if(fic){try{fichier=await deposer(fic);}catch(e){return err('Dépôt du fichier impossible : '+(e.message||e)+'. Aucune modification n’a été enregistrée.');}}
-   await apply([['AddRecord','Documents',null,{UID:uid,MissionUID:missionUid||'',ProjetUID:missionUid?'':projetUid,Titre:v('Titre'),Url:v('Url'),...(fichier?{Fichier:fichier}:{}),Source:fic&&!v('Url')?'Dépôt Grist':v('Source'),Type:v('Type'),Description:v('Description'),AjouteParUID:S.me.uid||'',AjouteLe:nowIso()}],
+   await apply([['AddRecord','Documents',null,{UID:uid,MissionUID:missionUid||'',ProjetUID:missionUid?'':projetUid,Titre:v('Titre'),Url:url,...(fichier?{Fichier:fichier}:{}),Source:v('Source'),Type:v('Type'),Description:v('Description'),AjouteParUID:S.me.uid||'',AjouteLe:nowIso()}],
     journal(missionUid?'Missions':'Projets',missionUid||projetUid,0,'Document ajouté',{Titre:v('Titre'),Source:v('Source')})],'Document ajouté.');};
  }
 
