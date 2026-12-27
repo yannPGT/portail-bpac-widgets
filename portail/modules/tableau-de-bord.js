@@ -58,7 +58,9 @@
  function blocTravail(p){
   if(p==='moi'){
    const {decisions,missions}=aTraiter();
+   const abs=window.PortailConges.accueil();
    return panel('h-dec',{titre:'Avis et validations',n:decisions.length,html:decisions.length?`<ul class="mine">${decisions.map(ligne).join('')}</ul>`:empty('Aucun avis ni validation en attente de votre part.')})
+    +(abs&&abs.n?panel('h-abs',{titre:'Congés et absences',n:abs.n,html:abs.html}):'')
     +panel('h-mis',{titre:'Mes missions',n:missions.length,html:missions.length?liste(missions)+toutVoir(missions.length,'Voir toutes mes missions'):empty('Aucune autre mission ouverte.')});
   }
   const l=S.pm.Missions.filter(m=>!H.closed(m)&&dansM(p)(m)).map(m=>({o:m,...situation(m),note:H.personne(m.ResponsableUID)})).sort((a,b)=>a.rang-b.rang||H.compact(a.o,b.o));
