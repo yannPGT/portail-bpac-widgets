@@ -47,6 +47,18 @@
   demandes.forEach(g=>ajoute(g.a.DemandeLe,h.personne(g.a.DemandeurUID),'a demandé l’avis de '+g.qui.join(', ')+' : '+g.a.Objet,g.a.Consigne));
   return l.sort((a,b)=>a.le.localeCompare(b.le));
  }
+ /* Jour de clôture : colonne DateCloture (remplie par Grist) ; à défaut, dernière clôture inscrite au journal. */
+ function jourCloture(m,historique){
+  if(m.Statut!=='Terminée')return '';
+  if(m.DateCloture)return iso(m.DateCloture).slice(0,10);
+  const clos=(historique||[]).filter(x=>x.UIDCible===m.UID&&x.TableCible==='Missions'&&(['Clôture après validation','Validation'].includes(x.Action)||(lire(x.Changements).Statut||[])[1]==='Terminée')).map(x=>iso(x.Date)).sort();
+  return (clos.pop()||'').slice(0,10);
+ }
+ /* Bilan d'une année : missions à échéance dans l'année (et part terminée), missions closes dans l'année quelle que soit leur échéance. */
+ function bilanAnnuel(missions,annee,historique){
+  const dans=j=>j.slice(0,4)===String(annee),actives=missions.filter(m=>m.Statut!=='Annulée'),prevues=actives.filter(m=>dans(iso(m.EcheanceCourante)));
+  return {prevues:prevues.length,faites:prevues.filter(m=>m.Statut==='Terminée').length,closes:actives.filter(m=>dans(jourCloture(m,historique))).length};
+ }
  /* Étapes du circuit : seules celles qui concernent le travail sont affichées. */
  function etapes({mission,statut,cree,demarre,avisRendus,avisTotal,validation,clos,termine}){
   const engage=mission?statut!=='À engager':true,l=[{nom:mission?'Créée':'Créé',fait:true,note:cree},{nom:'En cours',fait:engage,note:engage?demarre:'À démarrer'}];
@@ -69,7 +81,7 @@
   const clos=mission?o.Statut==='Terminée':['Terminé','Archivé'].includes(o.Statut);
   if(o.Statut==='Annulée')return '';
   const e=etapes({mission,statut:o.Statut,cree:dFr(iso(o.CreeLe)),demarre:date(/a démarré/)||dFr(iso(o.DateDebut)),avisRendus:avis.filter(a=>a.RenduLe).length,avisTotal:avis.length,
-   validation:c.needed?{etat:c.state,valideur:h.personne(c.validator)}:null,clos,termine:date(/a terminé/)});
+   validation:c.needed?{etat:c.state,valideur:h.personne(c.validator)}:null,clos,termine:(mission&&dFr(jourCloture(o,S().pm.Historique)))||date(/a terminé/)});
   return `<ol class="etapes" aria-label="Cheminement">${e.map(x=>`<li class="${x.etat}" ${x.etat==='courant'?'aria-current="step"':''}><strong>${x.etat==='fait'?'<span aria-hidden="true">✓ </span><span class="sr">Fait : </span>':''}${x.nom}</strong><small>${esc(x.note||'')}</small></li>`).join('')}</ol>`;
  }
  function panel(o){
@@ -78,5 +90,5 @@
   const avant=l.slice(0,-VISIBLES),apres=l.slice(-VISIBLES);
   return `<section class="panel"><h3>${isMission(o)?'Suivi de la mission':'Suivi du projet'}</h3>${avant.length?`<details class="suivi-avant"><summary>${H().pl(avant.length,'étape antérieure','étapes antérieures')}</summary><ol class="suivi">${avant.map(ligne).join('')}</ol></details>`:''}<ol class="suivi">${apres.map(ligne).join('')}</ol></section>`;
  }
- window.PortailSuivi={evenements,etapes,bandeau,panel};
+ window.PortailSuivi={jourCloture,bilanAnnuel,evenements,etapes,bandeau,panel};
 })();

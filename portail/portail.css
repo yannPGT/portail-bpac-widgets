@@ -539,3 +539,4 @@ nav.sub{margin-bottom:16px}
 @media(min-width:701px){.projets:has(.prog+.prog){grid-template-columns:1fr 1fr}}
 @media(max-width:1000px){.accueil{grid-template-columns:1fr}.accueil .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.accueil .kpi{min-height:0}.accueil .cote{grid-template-columns:1fr 1fr;align-items:start}}
 @media(max-width:700px){.accueil .kpis{grid-template-columns:1fr 1fr;gap:8px}.accueil .cote{grid-template-columns:1fr}.accueil .kpi{grid-template-columns:32px 1fr}}
+.closes{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line)}

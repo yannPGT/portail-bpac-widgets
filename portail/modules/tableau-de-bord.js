@@ -72,8 +72,9 @@
  const RAYON=42,TOUR=2*Math.PI*RAYON;
  const anneau=(v,titre)=>`<svg class="anneau" viewBox="0 0 100 100" role="img" aria-label="${esc(titre)} : ${v} %"><circle cx="50" cy="50" r="${RAYON}" class="fond"/>${v?`<circle cx="50" cy="50" r="${RAYON}" class="part" stroke-dasharray="${TOUR*v/100} ${TOUR}" transform="rotate(-90 50 50)"/>`:''}<text x="50" y="51" text-anchor="middle" dominant-baseline="middle">${v} %</text></svg>`;
  function blocRealise(missions){
-  const l=missions.filter(m=>m.Statut!=='Annulée'),n=l.filter(m=>m.Statut==='Terminée').length;
-  return panel('h-real',{titre:'Missions réalisées',html:l.length?`<div class="taux">${anneau(pct(n,l.length),'Missions réalisées')}<p><strong>${n}</strong> sur ${H.pl(l.length,'mission','missions')}</p></div>`:empty('Aucune mission.')});
+  const annee=H.today().getFullYear(),b=window.PortailSuivi.bilanAnnuel(missions,annee,S.pm.Historique);
+  const closes=`<p class="closes"><strong>${b.closes}</strong> ${H.pl(b.closes,'mission clôturée','missions clôturées').replace(/^\d+ /,'')} en ${annee}</p>`;
+  return panel('h-real',{titre:`Réalisation ${annee}`,html:(b.prevues?`<div class="taux">${anneau(pct(b.faites,b.prevues),'Missions à échéance '+annee+' terminées')}<p><strong>${b.faites}</strong> sur ${b.prevues}<br>à échéance ${annee}</p></div>`:empty('Aucune mission à échéance '+annee+'.'))+closes});
  }
  function blocPlan(p){
   const ent=p==='tous'?BUREAU:monEntite()||BUREAU,r=window.PortailPlan.resume(ent);
