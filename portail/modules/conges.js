@@ -106,7 +106,7 @@
  const dansAnnee=a=>a.Debut.slice(0,4)<=String(vue.annee)&&a.Fin.slice(0,4)>=String(vue.annee);
  function solde(uid,l){const d=droits(uid,vue.annee)||{};return [['Congé annuel','Congés annuels','Conges'],['RTT','RTT','RTT']].map(([type,titre,cle])=>{const u=R.consommation(uid,type,vue.annee,l),q=typeof d[cle]==='number'?d[cle]:null;return {titre,q,...u,reste:q===null?null:q-u.valide-u.attente};});}
  function mesDemandes(){
-  const l=absences(),mes=l.filter(a=>a.PersonneUID===me()&&(dansAnnee(a)||R.enAttente(a)||aConfirmer(a))).sort((a,b)=>b.Debut.localeCompare(a.Debut));
+  const l=absences(),mes=l.filter(a=>a.PersonneUID===me()&&(dansAnnee(a)||(R.active(a)&&a.Fin>=aujourdhui())||aConfirmer(a))).sort((a,b)=>b.Debut.localeCompare(a.Debut));
   const series=new Map(),seules=[];mes.forEach(a=>{if(a.Type==='Télétravail'&&!R.active(a)&&a.Statut==='Annulée')return;if(a.SerieUID&&R.active(a))series.set(a.SerieUID,l.filter(x=>x.SerieUID===a.SerieUID&&x.PersonneUID===me()));else seules.push(a);});
   const lignes=[...[...series].map(([,x])=>ficheSerie(x)),...seules.map(a=>fiche(a,false))];
   const cartes=solde(me(),l).map(s=>`<div class="panel solde"><h3>${s.titre}</h3><p><strong>${s.reste===null?R.nb(s.valide):R.nb(s.reste)}</strong> ${s.reste===null?`jour${s.valide>1?'s':''} validé${s.valide>1?'s':''}`:`restant${s.reste>1?'s':''} sur ${R.nb(s.q)}`}</p><small>${s.reste===null?'Droits non renseignés par la chefferie':R.nb(s.valide)+' validé'+(s.valide>1?'s':'')}${s.attente?` · ${R.nb(s.attente)} en attente`:''}</small></div>`).join('');
