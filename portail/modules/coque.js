@@ -14,7 +14,7 @@
   $('#notice').hidden=true;
   $('#mode').textContent=live?'Connecté':'Démonstration';
   if(sec==='home'){window.PortailDashboard.view();return;}
-  if(sec==='apps'){$('#view').innerHTML=`<div class="page-head"><h2>Applications</h2></div><section class="panel"><div class="vide"><p>Aucune application référencée pour l’instant.</p></div></section>`;return;}
+  if(sec==='apps'){window.PortailApplications.view();return;}
   if(sec==='plan'){window.PortailPlan.view();return;}
   if(sec==='travaux'){window.PortailTravaux.travauxView();return;}
   previousRender();

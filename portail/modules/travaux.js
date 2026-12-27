@@ -2,7 +2,7 @@
    Les droits sont portés par les règles d'accès Grist : le widget n'affiche que les lignes que Grist renvoie. */
 (function(){
  'use strict';
- const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique','Parametres'];
+ const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique','Parametres','Applications'];
  const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
  const state={missing:new Set(),pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
   me:{options:[],uid:'',error:'',loaded:false},
