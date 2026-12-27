@@ -53,7 +53,7 @@
  const listeAnnuaire=directory;directory=function(){listeAnnuaire();annuaire();};
  /* Tableaux adaptatifs : sous 600 px, chaque ligne devient une carte ; étiquettes tirées des en-têtes. */
  function adaptTables(){document.querySelectorAll('#view .tablewrap table:not(.pa-table), #view table.rtable').forEach(t=>{t.classList.add('rtable');const h=[...t.querySelectorAll('thead th')].map(x=>x.textContent.trim());t.querySelectorAll('tbody tr').forEach(r=>[...r.children].forEach((c,i)=>{if(h[i]&&!c.dataset.label)c.dataset.label=h[i];}));if(!t.getAttribute('aria-label')&&!t.querySelector('caption')){const t3=t.closest('section')?.querySelector('h2,h3');if(t3)t.setAttribute('aria-label',t3.textContent.trim());}});}
- const finalRender=render;render=function(){finalRender();if(tab!=='plan'&&tab!=='apps')adaptTables();$('[data-section=planning]').hidden=live&&!(window.PortailTravaux.state.ready&&window.PortailConges.disponible());};
+ const finalRender=render;render=function(){finalRender();window.PortailAlertes.maj();if(tab!=='plan'&&tab!=='apps')adaptTables();$('[data-section=planning]').hidden=live&&!(window.PortailTravaux.state.ready&&window.PortailConges.disponible());};
  /* Navigation : retour à l'écran d'origine, à la même hauteur ; un nouvel écran s'ouvre en haut de page. */
  const nav={pile:[],vue:null,retour:null};
  const S=()=>window.PortailTravaux.state,cle=v=>v.tab+(v.sel?v.sel.t+v.sel.id:'');

@@ -42,6 +42,11 @@
   journal.filter(x=>!REPRISES.includes(x.Action)).forEach(x=>{const e=duJournal(x,h);ajoute(x.Date,x.AuteurDeclare||'',e.texte,e.detail);});
   if(o.CreeLe&&!journal.some(x=>x.Action==='Création'))ajoute(o.CreeLe,'',(isMission(o)?'Mission créée':'Projet créé'));
   siens(sources.validations).forEach(v=>ajoute(v.Le,h.personne(v.AuteurUID),DECISIONS[v.Decision]||v.Decision,v.Commentaire));
+  /* Décisions, arbitrages et blocages : étapes du travail. Les simples messages restent dans les échanges. */
+  siens(sources.messages).filter(m=>m.Nature!=='Message').forEach(m=>{
+   ajoute(m.CreeLe,h.personne(m.AuteurUID),({'Décision':'a consigné une décision','Arbitrage':'a demandé l’arbitrage de '+h.personne(m.AttenduDe),'Blocage':'a signalé un blocage'})[m.Nature],m.Texte);
+   if(m.ClosLe)ajoute(m.ClosLe,h.personne(m.ClosParUID),m.Nature==='Blocage'?'a levé le blocage':m.ClosParUID===m.AttenduDe?'a rendu son arbitrage':'a retiré la demande d’arbitrage',m.Reponse);
+  });
   const demandes=new Map();
   siens(sources.avis).forEach(a=>{
    const k=iso(a.DemandeLe)+'|'+a.DemandeurUID+'|'+a.Objet,g=demandes.get(k)||{a,qui:[]};g.qui.push(h.personne(a.DestinataireUID));demandes.set(k,g);
@@ -77,7 +82,7 @@
  /* ---------- Affichage ---------- */
  const H=()=>window.PortailTravaux.helpers,S=()=>window.PortailTravaux.state;
  const dFr=v=>v?H().dFr(v):'';
- const sources=()=>({historique:S().pm.Historique,validations:S().pm.Validations,avis:S().pm.Avis});
+ const sources=()=>({historique:S().pm.Historique,validations:S().pm.Validations,avis:S().pm.Avis,messages:S().pm.Messages});
  const liste=o=>evenements(o,sources(),{personne:H().personne});
  function bandeau(o){
   const h=H(),mission=isMission(o),l=liste(o),avis=(S().pm.Avis||[]).filter(a=>a[mission?'MissionUID':'ProjetUID']===o.UID&&!a.AnnuleLe),c=window.PortailValidation.contexte(o);

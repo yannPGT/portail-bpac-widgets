@@ -377,7 +377,7 @@
  /* Services d'écriture partagés avec le circuit de validation (T4). */
  async function freshAll(t){return live?C.rows(await grist.docApi.fetchTable(t)):S.pm[t];}
  async function write(actions){if(live){await grist.docApi.applyUserActions(actions);await H.loadPM();}else demoApply(actions);}
- window.PortailEdition={options,persons,missionForm,projetForm,dlg,apply,write,journal,field,area,val,err,stamp,nowIso,freshAll,dateOut};
+ window.PortailEdition={options,persons,missionForm,projetForm,dlg,apply,write,journal,field,area,val,err,stamp,nowIso,freshAll,dateOut,afficheNote};
  document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-ed]');if(!b)return;
   const id=Number(b.dataset.id),m=id&&S.pm.Missions.find(x=>x.id===id),p=id&&S.pm.Projets.find(x=>x.id===id);

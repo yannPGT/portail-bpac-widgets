@@ -2,7 +2,7 @@
    selon le périmètre choisi (personne, service, bureau). Graphiques en HTML/SVG sans bibliothèque, palette DSFR exclusive. */
 (function(){
  'use strict';
- const T=window.PortailTravaux,H=T.helpers,S=T.state;
+ const T=window.PortailTravaux,H=T.helpers,S=T.state,X=window.PortailEchanges;
  const BAR_ORDER=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
  const pct=(a,b)=>b?Math.round(100*a/b):0;
  const go=(fn)=>()=>{fn();render();};
@@ -30,7 +30,7 @@
  const dansM=p=>p==='moi'?H.isMineM:p==='service'?H.inService:()=>true;
  const dansP=p=>p==='moi'?H.isMineP:p==='service'?H.inService:()=>true;
  const proche=m=>{const e=H.toDate(m.EcheanceCourante);return !!e&&!H.closed(m)&&!H.retard(m)&&e<=new Date(H.today().getTime()+SOUS_7_JOURS);};
- const situation=m=>H.retard(m)?{rang:0,motif:'En retard',cls:'tag-late'}:proche(m)?{rang:1,motif:'Sous 7 jours',cls:'tag-run'}:H.sansEch(m)?{rang:2,motif:'Échéance à fixer',cls:'tag-none'}:{rang:3,motif:m.Statut,cls:''};
+ const situation=m=>H.retard(m)?{rang:0,motif:'En retard',cls:'tag-late'}:X.bloquee(m)?{rang:0.5,motif:'Bloquée',cls:'tag-wait'}:proche(m)?{rang:1,motif:'Sous 7 jours',cls:'tag-run'}:H.sansEch(m)?{rang:2,motif:'Échéance à fixer',cls:'tag-none'}:{rang:3,motif:m.Statut,cls:''};
 
  /* Travail de la personne : d'un côté ce qui attend sa décision (avis, validation), de l'autre ses missions ouvertes. */
  function aTraiter(){
@@ -38,15 +38,15 @@
   S.pm.Missions.forEach(m=>{
    if(m.ResponsableUID===meUid()&&window.PortailRecurrence.canLaunch(m))return decisions.push({o:m,rang:0,motif:'Occurrence suivante à lancer',cls:'tag-run'});
    if(H.closed(m))return;
-   const v=window.PortailValidation.pending(m),a=window.PortailAvis.pending(m);
-   if(a&&a.rang===0)return decisions.push({o:m,...a});
-   if(v)return decisions.push({o:m,rang:0,...v});
-   if(a)return decisions.push({o:m,...a});
+   /* Un même travail peut appeler plusieurs décisions : chacune a sa ligne. */
+   const avis=window.PortailAvis.pending(m),l=[avis&&avis.rang===0&&avis,window.PortailValidation.pending(m),X.pending(m)].filter(Boolean);
+   if(!l.length&&avis)l.push(avis);
+   if(l.length)return decisions.push(...l.map(d=>({o:m,rang:0,...d})));
    if(!H.isMineM(m))return;
    const s=situation(m),resp=m.ResponsableUID===meUid(),r=window.PortailTaches.rappel(m),urgente=r&&r.alerte&&r.alerte.rang<s.rang?r.alerte:{};
    missions.push({o:m,...s,...(s.rang===3&&/^En attente/.test(m.Statut)&&resp?{motif:'À relancer',cls:'tag-wait'}:{}),...urgente,note:[resp?'':H.rolesDe(m,meUid()).join(', '),r?r.note:''].filter(Boolean).join(' · ')});
   });
-  S.pm.Projets.forEach(p=>{const v=window.PortailValidation.pending(p)||window.PortailAvis.pending(p);if(v)decisions.push({o:p,rang:0,...v,note:'Projet'});});
+  S.pm.Projets.forEach(p=>{[X,window.PortailValidation,window.PortailAvis].map(x=>x.pending(p)).filter(Boolean).forEach(v=>decisions.push({o:p,rang:0,...v,note:'Projet'}));});
   const tri=(a,b)=>a.rang-b.rang||H.compact(a.o,b.o);
   return {decisions:decisions.sort(tri),missions:missions.sort(tri)};
  }
@@ -59,7 +59,7 @@
   if(p==='moi'){
    const {decisions,missions}=aTraiter();
    const abs=window.PortailConges.accueil();
-   return panel('h-dec',{titre:'Avis et validations',n:decisions.length,html:decisions.length?`<ul class="mine">${decisions.map(ligne).join('')}</ul>`:empty('Aucun avis ni validation en attente de votre part.')})
+   return panel('h-dec',{titre:'Décisions attendues',n:decisions.length,html:decisions.length?`<ul class="mine">${decisions.map(ligne).join('')}</ul>`:empty('Aucun avis, arbitrage ni validation en attente de votre part.')})
     +(abs&&abs.n?panel('h-abs',{titre:'Congés et absences',n:abs.n,html:abs.html}):'')
     +panel('h-mis',{titre:'Mes missions',n:missions.length,html:missions.length?liste(missions)+toutVoir(missions.length,'Voir toutes mes missions'):empty('Aucune autre mission ouverte.')});
   }
@@ -121,5 +121,5 @@
   document.querySelectorAll('[data-pm-fiche-projet]').forEach(b=>b.onclick=go(()=>{S.sel={t:'P',id:Number(b.dataset.pmFicheProjet)};tab='projets';}));
   const sel=$('#me-select');if(sel)sel.onchange=ev=>{S.me.uid=ev.target.value;render();};
  }
- window.PortailDashboard={view};
+ window.PortailDashboard={view,aTraiter};
 })();

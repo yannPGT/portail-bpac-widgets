@@ -99,5 +99,6 @@
   });
  }
 
- window.PortailTaches={lire,titres,pour,rappelDe,reconduites,enRetard,active,proposable,nombreOuvertes,rappel,panel};
+ const ouvertesDe=m=>active()?ouvertes(listeDe(m)):[];
+ window.PortailTaches={ouvertesDe,lire,titres,pour,rappelDe,reconduites,enRetard,active,proposable,nombreOuvertes,rappel,panel};
 })();

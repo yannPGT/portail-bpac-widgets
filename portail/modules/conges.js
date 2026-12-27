@@ -56,6 +56,7 @@
     l.unshift(['deplacer',a.SerieUID?'Modifier cette date':'Modifier']);
     if(a.SerieUID)l.push(['recurrence','Modifier cette date et les suivantes'],['serie','Annuler cette date et les suivantes']);
    }
+   if(R.active(a)&&!R.estTT(a)&&a.Fin>=aujourdhui())l.push(['passation','Préparer la fiche de passation']);
   }else if(scope){
    const attend=chefferie()?['En attente service','En attente chefferie']:['En attente service'];
    if(attend.includes(a.Statut))l.push(['approuver','Approuver'],['refuser','Refuser'],['retour','Demander une modification']);
@@ -154,9 +155,13 @@
   const auj=document.querySelector('.planning thead .auj'),zone=$('.plan-abs');if(auj&&zone)zone.scrollLeft=Math.max(0,auj.offsetLeft-zone.clientWidth/2);
  }
  /* Accueil : décisions attendues de la personne et démarches qui lui restent. */
+ function attentes(){
+  if(!disponible()||!me())return [];
+  return [...(valideur()?aDecider().map(a=>({t:`${H().personne(a.PersonneUID)} · ${a.Type}`,a,motif:a.Statut==='Annulation demandée'?'Annulation à examiner':'À valider',k:'valider'})):[]),...absences().filter(a=>a.PersonneUID===me()&&(aConfirmer(a)||a.Statut==='À modifier')).map(a=>({t:a.Type,a,motif:a.Statut==='À modifier'?'À modifier':a.Statut==='Annulée'?'Annulation à saisir dans l’application officielle':'À saisir dans l’application officielle',k:'mes'}))];
+ }
  function accueil(){
   if(!disponible()||!me())return null;
-  const l=[...(valideur()?aDecider().map(a=>({t:`${H().personne(a.PersonneUID)} · ${a.Type}`,a,motif:a.Statut==='Annulation demandée'?'Annulation à examiner':'À valider',k:'valider'})):[]),...absences().filter(a=>a.PersonneUID===me()&&(aConfirmer(a)||a.Statut==='À modifier')).map(a=>({t:a.Type,a,motif:a.Statut==='À modifier'?'À modifier':a.Statut==='Annulée'?'Annulation à saisir dans l’application officielle':'À saisir dans l’application officielle',k:'mes'}))];
+  const l=attentes();
   return {n:l.length,html:`<ul class="mine">${l.map(x=>`<li><span class="t"><button type="button" class="linklike" data-conge="ouvrir" data-k="${x.k}">${esc(x.t)}</button></span><span class="d">${H().dFr(x.a.Debut)}</span><span class="m">${H().tag(x.motif,'tag-run')} ${esc(periode(x.a))}</span></li>`).join('')}</ul>`};
  }
 
@@ -183,7 +188,7 @@
    const type=typeDe(f,a,modif),exc=type===EXCEPTIONNELLE;montre('Pour',exc);montre('Repeter',type==='Télétravail');montre('Commentaire',!exc);
    const l=saisie(f,a,modif),d=l[0],an=l.flatMap(y=>y.an),n=l.reduce((s,y)=>s+R.jours(y.d),0);
    montre('MotifDerogation',an.length>0&&!chefferie());
-   $('#cg-bilan').innerHTML=!d||!n?'<p class="contexte">Aucun jour ouvré sur cette période.</p>':`<p class="contexte"><strong>${R.nb(n)} jour${n>1?'s':''} ouvré${n>1?'s':''}</strong> · ${suite(l)}</p>${exc?'<p class="muted">N’indiquez aucun motif médical : seule la mention « Absence exceptionnelle » est enregistrée.</p>':''}${alertes(an)}`;
+   $('#cg-bilan').innerHTML=!d||!n?'<p class="contexte">Aucun jour ouvré sur cette période.</p>':`<p class="contexte"><strong>${R.nb(n)} jour${n>1?'s':''} ouvré${n>1?'s':''}</strong> · ${suite(l)}</p>${exc?'<p class="muted">N’indiquez aucun motif médical : seule la mention « Absence exceptionnelle » est enregistrée.</p>':''}${alertes(an)}${d&&n&&type!=='Télétravail'?window.PortailPassation.rappel(d.d.PersonneUID,d.d.Debut,l[l.length-1].d.Fin):''}`;
   };
   f.addEventListener('input',maj);maj();
   f.onsubmit=ev=>{ev.preventDefault();envoyer(f,a,modif);};
@@ -240,6 +245,7 @@
   const autres=oui&&moi?absences().filter(x=>x.id!==a.id&&R.enAttente(x)&&!R.estTT(x)&&(membresActifs().find(p=>p.uid===x.PersonneUID)||{}).ent===moi.ent&&R.creneaux(x).some(c=>cs.has(c))):[];
   const statut={approuver:chefferie()?'Validée':'En attente chefferie',refuser:'Refusée',retour:'À modifier'}[choix],obligatoire=!oui||(sans&&chefferie());
   e.dlg({approuver:'Approuver la demande',refuser:'Refuser la demande',retour:'Demander une modification'}[choix],`<p><strong>${esc(H().personne(a.PersonneUID))}</strong><br>${esc(a.Type)} · ${esc(periode(a))} · ${duree(a)}</p>${alertes(an)}${a.Motif?`<p class="contexte pre">Motif de l’exception : ${esc(a.Motif)}</p>`:''}
+   ${oui&&!R.estTT(a)?window.PortailPassation.rappel(a.PersonneUID,a.Debut,a.Fin):''}
    ${autres.length?`<p class="muted">${H().pl(autres.length,'autre demande du service est','autres demandes du service sont')} en attente sur cette période : ${autres.map(x=>esc(H().personne(x.PersonneUID))).join(', ')}.</p>`:''}
    ${e.field(oui?'Observations'+(obligatoire?' *':''):choix==='retour'?'Modification attendue *':'Motif du refus *',e.area('Avis',''),oui&&obligatoire?'Cette exception n’a pas été motivée lors de la demande : justifiez-la.':'')}`);
   $('#ed-form button[type=submit]').textContent={approuver:chefferie()?'Valider définitivement':'Transmettre à la chefferie',refuser:'Refuser',retour:'Renvoyer'}[choix];
@@ -277,6 +283,7 @@
   if(!a)return;
   if(k==='detail')return detail(a);
   if(k==='modifier')return formulaire(a);
+  if(k==='passation')return window.PortailPassation.preparer(a);
   if(['approuver','refuser','retour'].includes(k))return decider(a,k);
   if(k==='annuler')return annuler(a);
   if(k==='deplacer')return deplacer(a,false);
@@ -289,5 +296,5 @@
   if(k==='retirer'&&confirm('Annuler cette absence de '+H().personne(a.PersonneUID)+' ?'))return changer(a,{Statut:'Annulée'},'Absence annulée.');
  });
 
- window.PortailConges={view,accueil,disponible,absences,lisible,periode,membresActifs};
+ window.PortailConges={view,accueil,attentes,disponible,absences,lisible,periode,membresActifs};
 })();

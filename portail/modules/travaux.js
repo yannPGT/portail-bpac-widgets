@@ -2,7 +2,7 @@
    Les droits sont portés par les règles d'accès Grist : le widget n'affiche que les lignes que Grist renvoie. */
 (function(){
  'use strict';
- const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique','Parametres','Applications','Absences','DroitsConges'];
+ const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique','Parametres','Applications','Absences','DroitsConges','Messages','AlertesLues'];
  const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
  const state={missing:new Set(),pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
   me:{options:[],uid:'',error:'',loaded:false},
@@ -32,7 +32,7 @@
  /* Menu des actions secondaires : garde une seule action visible par ligne ou par fiche. */
  const menu=(items,label)=>items.length?`<details class="menu"><summary aria-label="${esc(label||'Autres actions')}" title="${esc(label||'Autres actions')}">⋯</summary><div>${items.join('')}</div></details>`:'';
  const statutTag=s=>tag(s,STATUT_CLS[s]||'');
- const etat=m=>statutTag(m.Statut)+(window.PortailValidation?window.PortailValidation.tag(m):'')+(window.PortailRecurrence?window.PortailRecurrence.tag(m):'')+(retard(m)?' '+tag('En retard','tag-late'):'')+(sansEch(m)?' '+tag('Sans échéance','tag-none'):'');
+ const etat=m=>statutTag(m.Statut)+(window.PortailValidation?window.PortailValidation.tag(m):'')+(window.PortailEchanges?window.PortailEchanges.tag(m):'')+(window.PortailRecurrence?window.PortailRecurrence.tag(m):'')+(retard(m)?' '+tag('En retard','tag-late'):'')+(sansEch(m)?' '+tag('Sans échéance','tag-none'):'');
 
  /* Identité : le widget ne lit pas le courriel du compte ; la ligne Habilitations renvoyée par Grist désigne la personne. */
  const listIds=l=>(Array.isArray(l)?l:[]).filter(x=>typeof x==='number');
@@ -41,7 +41,7 @@
   if(!live){const ids=[...new Set(state.pm.Missions.map(m=>m.ResponsableUID).filter(Boolean))];const fonction=u=>((fullData.Personnes||[]).find(p=>p.UID===u)||{}).Fonction||'';
    me.options=ids.map((u,i)=>({uid:u,label:personne(u),profil:i===0||/chef de bureau/i.test(fonction(u))?'Chefferie':/^Chef /.test(fonction(u))?"Responsable d'entité":'Collaborateur',perm:null}));}
   else{
-   try{const rows=C.rows(await grist.docApi.fetchTable('Habilitations'));me.lignes=rows;me.options=rows.filter(r=>r.PersonneUID).map(r=>({uid:r.PersonneUID,label:r.CourrielCompte||personne(r.PersonneUID),profil:r.ProfilPortail||'',perm:{ME:new Set(listIds(r.MissionsEdition)),MG:new Set(listIds(r.MissionsGestion)),PE:new Set(listIds(r.ProjetsEdition)),PG:new Set(listIds(r.ProjetsGestion)),entUid:r.EntiteUIDCompte||'',circuit:r.CircuitAbsence||'',agents:new Set((Array.isArray(r.AgentsService)?r.AgentsService:[]).slice(1))}}));
+   try{const rows=C.rows(await grist.docApi.fetchTable('Habilitations'));me.lignes=rows;me.options=rows.filter(r=>r.PersonneUID).map(r=>({uid:r.PersonneUID,label:r.CourrielCompte||personne(r.PersonneUID),profil:r.ProfilPortail||'',perm:{ME:new Set(listIds(r.MissionsEdition)),MG:new Set(listIds(r.MissionsGestion)),PE:new Set(listIds(r.ProjetsEdition)),PG:new Set(listIds(r.ProjetsGestion)),PC:new Set(listIds(r.ProjetsComplet)),entUid:r.EntiteUIDCompte||'',circuit:r.CircuitAbsence||'',agents:new Set((Array.isArray(r.AgentsService)?r.AgentsService:[]).slice(1))}}));
     if(!me.options.length)me.error='Votre compte n’est relié à aucune personne de l’annuaire : « mes missions » est indisponible.';}
    catch(e){me.options=[];me.error='Identité non déterminée ('+(e.message||e)+') : « mes missions » est indisponible.';}
   }
@@ -191,11 +191,11 @@
  }
  function missionsView(){
   const f=state.m,q=C.norm(f.q||''),proj=f.projet&&byUid('Projets',f.projet);
-  const rows=state.pm.Missions.filter(m=>(!f.statut||m.Statut===f.statut)&&(!f.projet||m.ProjetUID===f.projet)&&(!f.service||m.EntitePiloteUID===f.service)&&(!f.personne||(f.role?window.PortailCharge.aLeRole(m,f.personne,f.role):concernes(m).includes(f.personne)))&&(f.scope==='tous'||(f.scope==='moi'?isMineM(m):inService(m)))&&(!q||C.norm([m.Intitule,ref(m,'M'),personne(m.ResponsableUID)].join(' ')).includes(q))&&(f.vue===''||(f.vue==='retard'&&retard(m))||(f.vue==='sans'&&sansEch(m))||(f.vue==='proche'&&window.PortailCharge.proche(m))||(f.vue==='ouvertes'&&!closed(m)))).sort(compact);
+  const rows=state.pm.Missions.filter(m=>(!f.statut||m.Statut===f.statut)&&(!f.projet||m.ProjetUID===f.projet)&&(!f.service||m.EntitePiloteUID===f.service)&&(!f.personne||(f.role?window.PortailCharge.aLeRole(m,f.personne,f.role):concernes(m).includes(f.personne)))&&(f.scope==='tous'||(f.scope==='moi'?isMineM(m):inService(m)))&&(!q||C.norm([m.Intitule,ref(m,'M'),personne(m.ResponsableUID)].join(' ')).includes(q))&&(f.vue===''||(f.vue==='retard'&&retard(m))||(f.vue==='sans'&&sansEch(m))||(f.vue==='proche'&&window.PortailCharge.proche(m))||(f.vue==='bloquees'&&window.PortailEchanges.bloquee(m))||(f.vue==='inactives'&&window.PortailEchanges.inactive(m))||(f.vue==='ouvertes'&&!closed(m)))).sort(compact);
   const actif=filtre(f,FILTRES_M);
   return head()+meNote()+`<div class="bar"><input id="mf-q" type="search" aria-label="Rechercher une mission" placeholder="Rechercher une mission…" value="${esc(f.q)}">${vueSeg(f.pres,'data-pm-pres-m')}</div>
-  <div class="filters">${chips('Périmètre','m-scope',scopeOpts('missions'),f.scope)}<span class="sepv" aria-hidden="true"></span>${chips('Situation','m-vue',[['ouvertes','Ouvertes'],['retard','En retard'],['sans','Sans échéance'],...(f.vue==='proche'?[['proche','Sous 30 jours']]:[]),['','Toutes']],f.vue)}<details class="plus" ${f.statut||(f.personne&&!f.role)||state.plus?'open':''}><summary>Plus de filtres</summary><div><select id="mf-s" aria-label="Statut de la mission"><option value="">Tous les statuts</option>${STATUTS_MISSION.map(s=>`<option ${s===f.statut?'selected':''}>${esc(s)}</option>`).join('')}</select>${personneSelect()}</div></details>${f.role?`<button type="button" class="chip" data-pm-role aria-label="Retirer le filtre sur la personne">${{resp:'Responsable',collab:'Collaborateur',charge:'Responsable ou collaborateur'}[f.role]} : ${esc(personne(f.personne))} ✕</button>`:''}${f.service?`<button type="button" class="chip" data-pm-service="" aria-label="Retirer le filtre sur le service">Service : ${esc(entite(f.service))} ✕</button>`:''}${proj?`<button type="button" class="chip" data-pm-drill="" aria-label="Retirer le filtre sur le projet">Projet : ${esc(proj.Titre)} ✕</button>`:''}</div>
-  ${bilan(rows.length,'mission','missions',actif)}
+  <div class="filters">${chips('Périmètre','m-scope',scopeOpts('missions'),f.scope)}<span class="sepv" aria-hidden="true"></span>${chips('Situation','m-vue',[['ouvertes','Ouvertes'],['retard','En retard'],['sans','Sans échéance'],...(f.vue==='proche'?[['proche','Sous 30 jours']]:[]),...(f.vue==='bloquees'||state.pm.Missions.some(window.PortailEchanges.bloquee)?[['bloquees','Bloquées']]:[]),...(f.vue==='inactives'||state.pm.Missions.some(window.PortailEchanges.inactive)?[['inactives','Sans activité récente']]:[]),['','Toutes']],f.vue)}<details class="plus" ${f.statut||(f.personne&&!f.role)||state.plus?'open':''}><summary>Plus de filtres</summary><div><select id="mf-s" aria-label="Statut de la mission"><option value="">Tous les statuts</option>${STATUTS_MISSION.map(s=>`<option ${s===f.statut?'selected':''}>${esc(s)}</option>`).join('')}</select>${personneSelect()}</div></details>${f.role?`<button type="button" class="chip" data-pm-role aria-label="Retirer le filtre sur la personne">${{resp:'Responsable',collab:'Collaborateur',charge:'Responsable ou collaborateur'}[f.role]} : ${esc(personne(f.personne))} ✕</button>`:''}${f.service?`<button type="button" class="chip" data-pm-service="" aria-label="Retirer le filtre sur le service">Service : ${esc(entite(f.service))} ✕</button>`:''}${proj?`<button type="button" class="chip" data-pm-drill="" aria-label="Retirer le filtre sur le projet">Projet : ${esc(proj.Titre)} ✕</button>`:''}</div>
+  ${bilan(rows.length,'mission','missions',actif)}${f.vue==='inactives'?'<p class="muted">Aucune mise à jour dans le portail depuis '+window.PortailEchanges.parametre('DossierDormantJours',30)+' jours. Cela ne préjuge pas du travail accompli.</p>':''}
   <section class="panel">${!rows.length?vide('Aucune mission ouverte.',actif):f.pres==='gantt'?ganttHtml(lignesMissions(rows,0),'Gantt des missions','Aucune mission ne correspond à ces critères.'):missionTable(rows,!proj)}</section>`;
  }
  /* ---------- Fiches : contenu à gauche, repères à droite, prochaine action en tête ---------- */
@@ -217,13 +217,15 @@
  function projetFiche(p){
   const ms=missionsDe(p).sort(compact),jal=state.pm.Jalons.filter(j=>j.ProjetUID===p.UID&&!j.MissionUID),acc=state.pm.ProjetsAcces.filter(a=>a.ProjetUID===p.UID&&!(a.PersonneUID&&a.Droit==='Édition')),col=listeCollab(collabsP(p),canShare(p),'rm-collab-projet',p.id),a=avancement(p),v=window.PortailValidation.buttons(p);
   const ouvert=!['Terminé','Archivé'].includes(p.Statut),soumettre=v.main.filter(b=>b[2]==='submit'),decider=v.main.filter(b=>b[2]!=='submit');
-  return `${fil()}<div class="page-head"><div><h2>${esc(p.Titre)}</h2><p>${esc(ref(p,'P'))} · ${esc(p.Type||'')}</p></div><div class="tags">${statutTag(p.Statut)}${window.PortailValidation.tag(p)}</div></div>
-  ${barre([...decider,...(canP(p)&&ouvert?[[`data-ed="new-mission" data-projet="${esc(p.UID)}"`,'+ Mission']]:[])],[...(canP(p)?[[`data-ed="edit-projet" data-id="${p.id}"`,'Modifier']]:[]),...soumettre],[...(canShare(p)?[[`data-ed="add-collab-projet" data-id="${p.id}"`,'Ajouter un collaborateur']]:[]),...v.rare])}
+  return `${fil()}<div class="page-head"><div><h2>${esc(p.Titre)}</h2><p>${esc(ref(p,'P'))} · ${esc(p.Type||'')}</p></div><div class="tags">${statutTag(p.Statut)}${window.PortailValidation.tag(p)}${window.PortailEchanges.tag(p).replace('Bloquée','Bloqué')}</div></div>
+  ${barre([...decider,...(canP(p)&&ouvert?[[`data-ed="new-mission" data-projet="${esc(p.UID)}"`,'+ Mission']]:[])],[...(canP(p)?[[`data-ed="edit-projet" data-id="${p.id}"`,'Modifier']]:[]),...soumettre],[...(canShare(p)?[[`data-ed="add-collab-projet" data-id="${p.id}"`,'Ajouter un collaborateur']]:[]),...window.PortailEchanges.rares(p),...v.rare])}
   ${window.PortailSuivi.bandeau(p)}
+  ${window.PortailEchanges.bandeau(p)}
   <div class="fiche"><div>
   <section class="panel"><h3><span>Missions <small>${ms.length||''}</small></span></h3>${ms.length?missionTable(ms,false):'<p class="empty">Aucune mission pour l’instant.</p>'}</section>
   ${ms.length||jal.length?`<section class="panel"><h3>Calendrier</h3>${ganttHtml(lignesProjet(p),'Gantt du projet '+p.Titre,'Aucune mission ni jalon à représenter.')}</section>`:''}
   <section class="panel"><h3>Cadre du projet</h3>${p.Contexte===undefined||p.Contexte===null?'<p class="empty">Réservé aux membres du projet.</p>':para('Contexte',p.Contexte)+para('Objectifs',p.Objectifs)+para('Attendus',p.Attendus)||'<p class="empty">À compléter avec « Modifier ».</p>'}</section>
+  ${window.PortailEchanges.panel(p)}
   ${window.PortailAvis.panel(p)}
   ${window.PortailSuivi.panel(p)}
   ${notePanel(p)}
@@ -244,12 +246,14 @@
   const ech=dFr(m.EcheanceCourante),init=toDate(m.EcheanceInitiale)?dFr(m.EcheanceInitiale):'';
   const col=listeCollab(collabs(m),canShare(m),'rm-collab',m.id);
   return `${fil()}<div class="page-head"><div><h2>${esc(m.Intitule)}</h2><p>${esc(ref(m,'M'))} · ${p?`<button type="button" class="linklike" data-pm-projet="${p.id}">${esc(p.Titre)}</button>`:'Mission ponctuelle'}</p></div><div class="tags">${etat(m)}</div></div>
-  ${barre(prim,ed?[...(ouverte?[[`data-ed="avancement" ${id}`,'Avancement']]:[]),[`data-ed="edit-mission" ${id}`,'Modifier']]:[],[...(window.PortailTaches.proposable(m)?[[`data-tache="ajouter" ${id}`,'Ajouter des tâches']]:[]),...(canShare(m)?[[`data-ed="add-collab" ${id}`,'Ajouter un collaborateur']]:[]),...v.rare])}
+  ${barre(prim,ed?[...(ouverte?[[`data-ed="avancement" ${id}`,'Avancement']]:[]),[`data-ed="edit-mission" ${id}`,'Modifier']]:[],[...(window.PortailTaches.proposable(m)?[[`data-tache="ajouter" ${id}`,'Ajouter des tâches']]:[]),...(canShare(m)?[[`data-ed="add-collab" ${id}`,'Ajouter un collaborateur']]:[]),...window.PortailEchanges.rares(m),...v.rare])}
   ${window.PortailSuivi.bandeau(m)}
+  ${window.PortailEchanges.bandeau(m)}
   <div class="fiche"><div>
   <section class="panel"><h3>Contenu</h3>${para('Attendus',m.Attendus)+para('Contexte',m.Contexte)+para('Motif d’attente',m.MotifAttente)+para('Résultat',m.Resultat)||'<p class="empty">À compléter avec « Modifier ».</p>'}</section>
   ${window.PortailTaches.panel(m)}
   ${window.PortailRecurrence.panel(m)}
+  ${window.PortailEchanges.panel(m)}
   ${window.PortailAvis.panel(m)}
   ${window.PortailSuivi.panel(m)}
   ${notePanel(m)}
