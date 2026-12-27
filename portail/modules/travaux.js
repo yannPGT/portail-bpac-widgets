@@ -2,7 +2,7 @@
    Les droits sont portés par les règles d'accès Grist : le widget n'affiche que les lignes que Grist renvoie. */
 (function(){
  'use strict';
- const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique'];
+ const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique','Parametres'];
  const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
  const state={missing:new Set(),pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
   me:{options:[],uid:'',error:'',loaded:false},
@@ -100,7 +100,7 @@
  const miniProg=a=>`<div class="mini-prog" title="${a.done} sur ${pl(a.total,'mission terminée','missions terminées')}"><span class="track"><span class="fill" style="width:${a.pct}%"></span></span><b>${a.pct}&nbsp;%</b></div>`;
  const avM=m=>typeof m.AvancementEffectif==='number'?m.AvancementEffectif:(m.Statut==='Terminée'?100:Math.min(100,Math.max(0,Number(m.Avancement)||0)));
  const miniM=m=>{const n=avM(m);return `<div class="mini-prog"><span class="track"><span class="fill" style="width:${n}%"></span></span><b>${n}&nbsp;%</b></div>`;};
- const SOURCES_LIEN=['Réseau interne','Resana','Fichier partagé','Site web','Autre'];
+ const SOURCES_LIEN=['Réseau interne','Resana','Fichiers','Site web','Autre'];
  const isWeb=u=>/^https?:\/\//i.test(u||'');
  const docsDe=o=>state.pm.Documents.filter(d=>o.Statut!==undefined&&o.ProjetUID!==undefined&&o.Intitule!==undefined?d.MissionUID===o.UID:(d.ProjetUID===o.UID&&!d.MissionUID)).sort((a,b)=>String(b.AjouteLe||'').localeCompare(String(a.AjouteLe||'')));
  const docsProjet=p=>state.pm.Documents.filter(d=>d.ProjetUID===p.UID||missionsDe(p).some(m=>m.UID===d.MissionUID)).sort((a,b)=>String(b.AjouteLe||'').localeCompare(String(a.AjouteLe||'')));
@@ -109,9 +109,11 @@
   if(!d.Url)return `<span>${esc(d.Titre||'Fichier')}</span> ${dl}`;
   return (isWeb(d.Url)?`<a href="${esc(d.Url)}" target="_blank" rel="noopener noreferrer">${esc(d.Titre||d.Url)}</a>`:`<span>${esc(d.Titre||d.Url)}</span> <button type="button" class="linklike" data-ed="copy-url" data-url="${esc(d.Url)}">Copier le chemin</button>`)+' '+dl;};
  const espaceDe=o=>state.pm.Documents.find(d=>d.Type==='Espace documentaire'&&(o.Titre!==undefined?(d.ProjetUID===o.UID&&!d.MissionUID):d.MissionUID===o.UID));
+ /* L'adresse de l'espace du service est lue dans Grist : elle n'est pas publiée avec le code. */
+ const espaceService=()=>{const u=String((state.pm.Parametres.find(r=>r.Cle==='UrlEspaceFichiers')||{}).Valeur||'').trim();return /^https:\/\//.test(u)?u:'';};
  function docsPanel(o,ds,can,canDel,attr,withCible){
-  const e=espaceDe(o),l=ds.filter(d=>d.Type!=='Espace documentaire');
-  return `<section class="panel"><h3><span>Documents <small>${l.length||''}</small></span>${can?`<span class="h3-actions"><button type="button" class="secondary btn-s" data-ed="add-doc" ${attr}>+ Document ou lien</button>${e?'':menu([`<button type="button" data-ed="add-doc" ${attr} data-type="Espace documentaire">Définir l’espace documentaire</button>`])}</span>`:''}</h3>${e?`<div class="espace"><div><small>Espace documentaire</small>${docLink(e)}${e.Description?`<small>${esc(e.Description)}</small>`:''}</div></div>`:''}${l.length||!e?docsTable(l,canDel,withCible):''}</section>`;
+  const e=espaceDe(o),l=ds.filter(d=>d.Type!=='Espace documentaire'),service=espaceService();
+  return `<section class="panel"><h3><span>Documents <small>${l.length||''}</small></span>${can?`<span class="h3-actions"><button type="button" class="secondary btn-s" data-ed="add-doc" ${attr}>+ Document ou lien</button>${e?'':menu([`<button type="button" data-ed="add-doc" ${attr} data-type="Espace documentaire">Lier le dossier partagé</button>`])}</span>`:''}</h3>${e?`<div class="espace"><div><small>Dossier partagé</small>${docLink(e)}${e.Description?`<small>${esc(e.Description)}</small>`:''}</div></div>`:service?`<div class="espace"><div><small>Dossier partagé non lié</small><a href="${esc(service)}" target="_blank" rel="noopener noreferrer">Ouvrir « Fichiers » du service</a></div></div>`:''}${l.length||!e?docsTable(l,canDel,withCible):''}</section>`;
  }
  function docsTable(ds,canDel,withCible){
   if(!ds.length)return '<p class="empty">Aucun document pour l’instant.</p>';
@@ -275,5 +277,5 @@
  }
  const baseLoad=load;
  load=async function(){await baseLoad();try{await loadPM();}catch(e){state.error='Lecture des projets et missions impossible : '+(e.message||e);state.ready=true;}};
- window.PortailTravaux={state,ensure,travauxView,reset,helpers:{pl,menu,sectionsDe,pointsDe,rolesDe,canM,canMG,canP,canPG,canCreate,supUid,valUid,collabs,concernes,avM,meOpt,loadPM,retard,sansEch,closed,avancement,isMineM,isMineP,inService,isChef,myEntites,personne,entite,ref,dFr,toDate,tag,statutTag,etat,missionsDe,byUid,compact,today,docsDe,docsProjet,docLink,collabsP},STATUTS_MISSION};
+ window.PortailTravaux={state,ensure,travauxView,reset,helpers:{pl,menu,sectionsDe,pointsDe,rolesDe,canM,canMG,canP,canPG,canCreate,supUid,valUid,collabs,concernes,avM,meOpt,loadPM,retard,sansEch,closed,avancement,isMineM,isMineP,inService,isChef,myEntites,personne,entite,ref,dFr,toDate,tag,statutTag,etat,missionsDe,byUid,compact,today,docsDe,docsProjet,docLink,collabsP,espaceService},STATUTS_MISSION};
 })();

@@ -235,12 +235,13 @@
 
 
  /* ---------- Documents et liens (références vers les sources ; aucun fichier n'est stocké dans Grist) ---------- */
- const SOURCES=['Réseau interne','Resana','Fichier partagé','Site web','Dépôt Grist','Autre'],MAX_FICHIER=10*1024*1024,TYPES_DOC=['Espace documentaire','Document','Compte rendu','Note','Support de réunion','Autre'];
+ const SOURCES=['Réseau interne','Resana','Fichiers','Site web','Dépôt Grist','Autre'],MAX_FICHIER=10*1024*1024,TYPES_DOC=['Espace documentaire','Document','Compte rendu','Note','Support de réunion','Autre'];
  const urlOk=u=>/^https?:\/\/\S+$/i.test(u)||/^file:\/\/\S+$/i.test(u)||/^\\\\[^\\\s]+\\\S+/.test(u);
  function docForm(missionUid,projetUid,defType='Document'){
+  const service=H.espaceService(),dossier=defType==='Espace documentaire';
   const cible=missionUid?(S.pm.Missions.find(m=>m.UID===missionUid)||{}).Intitule:(S.pm.Projets.find(p=>p.UID===projetUid)||{}).Titre;
-  dlg('Document ou lien',`<p>Rattaché à : <strong>${esc(cible||'')}</strong></p>${field('Titre *',text('Titre','',true))}${field('Adresse ou chemin',text('Url','',false),'https://… (Resana, site) ou chemin réseau \\\\serveur\\dossier\\fichier. Le fichier lui-même n’est pas stocké dans le portail.')}
-   <div class="ed-grid">${field('Source',sel('Source',SOURCES,'Resana'))}${field('Type',sel('Type',TYPES_DOC,defType),defType==='Espace documentaire'?'':'Choisissez « Espace documentaire » pour le dossier où se déposent tous les documents.')}</div>${field('Description',area('Description',''))}${defType==='Espace documentaire'?'':field('Ou déposer un fichier','<input type="file" name="FichierDepose">','Stocké dans le document Grist (10 Mo maximum). Indiquez une adresse, un fichier, ou les deux.')}`);
+  dlg(dossier?'Dossier partagé':'Document ou lien',`<p>Rattaché à : <strong>${esc(cible||'')}</strong></p>${service?`<p><a href="${esc(service)}" target="_blank" rel="noopener noreferrer">Ouvrir « Fichiers » du service</a> : ouvrez le ${dossier?'dossier':'document'} voulu, copiez son adresse et collez-la ci-dessous.</p>`:''}${field('Titre *',text('Titre',dossier?'Dossier partagé':'',true))}${field('Adresse ou chemin',text('Url','',false),'https://… (Fichiers, Resana, site) ou chemin réseau \\\\serveur\\dossier\\fichier.')}
+   <div class="ed-grid">${field('Source',sel('Source',SOURCES,service?'Fichiers':'Resana'))}${field('Type',sel('Type',TYPES_DOC,defType),dossier?'':'Choisissez « Espace documentaire » pour le dossier partagé du travail.')}</div>${field('Description',area('Description',''))}${defType==='Espace documentaire'?'':field('Ou déposer un fichier','<input type="file" name="FichierDepose">','Stocké dans le document Grist (10 Mo maximum). Indiquez une adresse, un fichier, ou les deux.')}`);
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,v=n=>val(f,n);err('');
    if(!v('Titre'))return err('Le titre est obligatoire.');
    const fic=f.elements.FichierDepose&&f.elements.FichierDepose.files[0];
