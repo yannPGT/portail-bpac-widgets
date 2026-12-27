@@ -500,3 +500,4 @@ nav.sub{margin-bottom:16px}
 .ed-form .choix small{display:inline;margin:0 0 0 4px}
 .avis li{padding:12px 0}.avis p{margin:2px 0}.avis-t{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .avis blockquote{margin:6px 0;padding:6px 12px;border-left:3px solid var(--blue);background:var(--tint)}
+.avis-t .avis-rendre{margin-left:auto}

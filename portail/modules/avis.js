@@ -45,14 +45,14 @@
   const limite=new Date(Date.now()-RECENT_JOURS*JOUR).toISOString();
   return avisDe(o).some(a=>a.DemandeurUID===me()&&!a.AnnuleLe&&a.RenduLe&&String(a.RenduLe)>=limite)?{rang:2,motif:'Avis reçu',cls:'tag-run'}:null;
  }
- const button=o=>{const d=active()&&!clos(o)&&demandePour(o);return d?[[`data-avis="rendre" data-id="${d.id}"`,'Rendre mon avis']]:[];};
 
  /* ---------- Bloc de la fiche ---------- */
  const TAGS={'Favorable':'tag-done','Favorable avec réserves':'tag-wait','Défavorable':'tag-wait','Attendu':'tag-run','En retard':'tag-late','Annulé':''};
  const docDe=a=>a.DocumentUID&&S().pm.Documents.find(d=>d.UID===a.DocumentUID);
- function ligne(a){
-  const h=H(),e=etat(a),t=e==='Rendu'?a.Reponse:e,d=docDe(a),jour=v=>h.dFr(String(v||'').slice(0,10));
-  return `<li><p class="avis-t"><strong>${esc(h.personne(a.DestinataireUID))}</strong> ${h.tag(t,TAGS[t]||'')}</p>
+ /* L'action se place sur la demande elle-même : on choisit ainsi l'avis à rendre quand il y en a plusieurs. */
+ function ligne(a,o){
+  const aRendre=enAttente(a)&&a.DestinataireUID===me()&&!clos(o),h=H(),e=etat(a),t=e==='Rendu'?a.Reponse:e,d=docDe(a),jour=v=>h.dFr(String(v||'').slice(0,10));
+  return `<li><p class="avis-t"><strong>${esc(h.personne(a.DestinataireUID))}</strong> ${h.tag(t,TAGS[t]||'')}${aRendre?`<button type="button" class="btn-s avis-rendre" data-avis="rendre" data-id="${a.id}" aria-label="Rendre mon avis : ${esc(a.Objet)}">Rendre mon avis</button>`:''}</p>
    <p>${esc(a.Objet)}${d?` · ${h.docLink(d)}`:''}</p>${a.Consigne?`<p class="muted pre">${esc(a.Consigne)}</p>`:''}
    ${a.Commentaire?`<blockquote class="pre">${esc(a.Commentaire)}</blockquote>`:''}
    <small>Demandé par ${esc(h.personne(a.DemandeurUID))} le ${jour(a.DemandeLe)}${e==='Rendu'?` · rendu le ${jour(a.RenduLe)}`:enAttente(a)&&isoDay(a.Echeance)?` · attendu le ${h.dFr(a.Echeance)}`:''}</small>
@@ -64,7 +64,7 @@
   if(!l.length&&!ed)return '';
   const b=dispo?`<span class="h3-actions"><button type="button" class="secondary btn-s" data-avis="demander" data-kind="${type}" data-id="${o.id}">Demander un avis</button></span>`:'';
   const vide=dispo?'<p class="empty">Aucun avis demandé.</p>':ed?`<p class="empty">L’avis se demande à un collaborateur désigné. <button type="button" class="linklike" data-ed="${isMission(o)?'add-collab':'add-collab-projet'}" data-id="${o.id}">Ajouter un collaborateur</button></p>`:'';
-  return `<section class="panel"><h3><span>Avis <small>${n?H().pl(n,'attendu','attendus'):''}</small></span>${b}</h3>${l.length?`<ul class="plist avis">${l.map(ligne).join('')}</ul>`:vide}</section>`;
+  return `<section class="panel"><h3><span>Avis <small>${n?H().pl(n,'attendu','attendus'):''}</small></span>${b}</h3>${l.length?`<ul class="plist avis">${l.map(a=>ligne(a,o)).join('')}</ul>`:vide}</section>`;
  }
 
  /* ---------- Saisie ---------- */
@@ -113,5 +113,5 @@
   const a=trouve('Avis');if(a)return b.dataset.avis==='rendre'?rendre(a):annuler(a);
  });
 
- window.PortailAvis={designes,etatDe,enAttente,pending,button,panel};
+ window.PortailAvis={designes,etatDe,enAttente,pending,panel};
 })();

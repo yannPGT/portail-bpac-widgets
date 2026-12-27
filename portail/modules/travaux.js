@@ -204,7 +204,7 @@
   const ms=missionsDe(p).sort(compact),jal=state.pm.Jalons.filter(j=>j.ProjetUID===p.UID&&!j.MissionUID),acc=state.pm.ProjetsAcces.filter(a=>a.ProjetUID===p.UID&&!(a.PersonneUID&&a.Droit==='Édition')),col=listeCollab(collabsP(p),canP(p),'rm-collab-projet',p.id),a=avancement(p),v=window.PortailValidation.buttons(p);
   const ouvert=!['Terminé','Archivé'].includes(p.Statut),soumettre=v.main.filter(b=>b[2]==='submit'),decider=v.main.filter(b=>b[2]!=='submit');
   return `${fil()}<div class="page-head"><div><h2>${esc(p.Titre)}</h2><p>${esc(ref(p,'P'))} · ${esc(p.Type||'')}</p></div><div class="tags">${statutTag(p.Statut)}${window.PortailValidation.tag(p)}</div></div>
-  ${barre([...decider,...window.PortailAvis.button(p),...(canP(p)&&ouvert?[[`data-ed="new-mission" data-projet="${esc(p.UID)}"`,'+ Mission']]:[])],[...(canP(p)?[[`data-ed="edit-projet" data-id="${p.id}"`,'Modifier']]:[]),...soumettre],[...(canP(p)?[[`data-ed="add-collab-projet" data-id="${p.id}"`,'Ajouter un collaborateur']]:[]),...v.rare])}
+  ${barre([...decider,...(canP(p)&&ouvert?[[`data-ed="new-mission" data-projet="${esc(p.UID)}"`,'+ Mission']]:[])],[...(canP(p)?[[`data-ed="edit-projet" data-id="${p.id}"`,'Modifier']]:[]),...soumettre],[...(canP(p)?[[`data-ed="add-collab-projet" data-id="${p.id}"`,'Ajouter un collaborateur']]:[]),...v.rare])}
   <div class="fiche"><div>
   <section class="panel"><h3><span>Missions <small>${ms.length||''}</small></span></h3>${ms.length?missionTable(ms,false):'<p class="empty">Aucune mission pour l’instant.</p>'}</section>
   ${ms.length||jal.length?`<section class="panel"><h3>Calendrier</h3>${ganttHtml(lignesProjet(p),'Gantt du projet '+p.Titre,'Aucune mission ni jalon à représenter.')}</section>`:''}
@@ -221,7 +221,7 @@
  function missionFiche(m){
   const p=byUid('Projets',m.ProjetUID),jal=state.pm.Jalons.filter(j=>j.MissionUID===m.UID),liens=state.pm.MissionsLiens.filter(l=>l.MissionSourceUID===m.UID||l.MissionCibleUID===m.UID),part=state.pm.MissionsPartenaires.filter(x=>x.MissionUID===m.UID),acc=state.pm.MissionsAcces.filter(a=>a.MissionUID===m.UID&&!(a.PersonneUID&&a.Droit==='Édition'));
   const nom=uid=>{const x=byUid('Missions',uid);return x?x.Intitule:'mission non accessible';},ed=canM(m),ouverte=!closed(m),v=window.PortailValidation.buttons(m);
-  const id=`data-id="${m.id}"`,prim=window.PortailAvis.button(m);
+  const id=`data-id="${m.id}"`,prim=[];
   if(ed&&m.Statut==='À engager')prim.push([`data-ed="start" ${id}`,'Démarrer']);
   prim.push(...v.main);
   if(ed&&ouverte&&!v.needed&&m.Statut!=='À engager')prim.push([`data-ed="finish" ${id}`,'Terminer']);
