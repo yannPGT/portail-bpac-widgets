@@ -25,7 +25,7 @@
  function demande(nom,jour,groupes){
   return [
    {Titre:'Accès à fermer',Contenu:`Agent : ${nom}\nDernier jour d’accès : ${jour}`},
-   {Titre:'Opérations dans Grist',Contenu:'Table Habilitations, ligne de l’agent : saisir ce jour dans DateFinCompte.\nAprès cette date : décocher Actif, puis retirer le compte du partage du document.\nAnnuaire : rendre la fiche inactive une fois les travaux réattribués.'},
+   {Titre:'Opérations dans Grist',Contenu:'Table Habilitations, ligne de l’agent : saisir ce jour dans DateFinCompte.\nAprès cette date : décocher Actif, puis retirer le compte du partage du document.\nAnnuaire : rendre la fiche inactive une fois les travaux réattribués.\nTables DossiersAgents, CoordonneesAgents et DocumentsAgents : supprimer les lignes de l’agent au terme de la durée de conservation retenue.'},
    {Titre:'Travaux restant à réattribuer',Contenu:groupes.length?groupes.map(g=>`${g.titre} : ${g.l.length}`).join('\n'):'Aucun.'}
   ];
  }

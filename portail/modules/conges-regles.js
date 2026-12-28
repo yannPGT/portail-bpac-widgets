@@ -74,7 +74,7 @@
    const avant=situation(conf.concat(autres.filter(a=>a.PersonneUID===d.PersonneUID&&enAttente(a)))),semaines=new Map();
    cs.forEach(c=>{const s=lundi(c.slice(0,10));if(!semaines.has(s))semaines.set(s,0);if(!avant.has(d.PersonneUID+'|'+c))semaines.set(s,semaines.get(s)+0.5);});
    semaines.forEach((n,s)=>{let t=n;for(let i=0;i<7;i++)[0,1].forEach(k=>{const a=avant.get(d.PersonneUID+'|'+plus(s,i)+'|'+k);if(a&&estTT(a))t+=0.5;});
-    if(t>ctx.ttMax)out.push({regle:'Télétravail',texte:`Télétravail : ${nb(t)} jours la semaine du ${quand(s+'|0').slice(0,5)}, pour ${nb(ctx.ttMax)} au plus.`});});
+    const max=ctx.ttMaxDe?ctx.ttMaxDe(d.PersonneUID,Number(s.slice(0,4))):ctx.ttMax;if(t>max)out.push({regle:'Télétravail',texte:`Télétravail : ${nb(t)} jour${t>1?'s':''} la semaine du ${quand(s+'|0').slice(0,5)}, pour ${nb(max)} au plus.`});});
    return out;
   }
   if(!type.circuit||!moi)return out;

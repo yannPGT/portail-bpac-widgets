@@ -33,7 +33,11 @@
  const lisible=a=>a.PersonneUID===me()||agents().has(a.PersonneUID);
  const parametre=(cle,defaut)=>{const n=Number(((S().pm.Parametres||[]).find(r=>r.Cle===cle)||{}).Valeur);return n>0?n:defaut;};
  const droits=(uid,annee)=>(S().pm.DroitsConges||[]).find(d=>d.PersonneUID===uid&&Number(d.Annee)===Number(annee))||null;
- const contexte=(l=absences())=>({membres:membresActifs(),absences:l,seuil:parametre('SeuilPermanence',50),ttMax:parametre('TeletravailMax',2),droits});
+ /* Droit au télétravail : celui de l'agent s'il est renseigné pour l'année, sinon la règle commune.
+    Colonne de texte : Grist met 0 dans une colonne numérique vide, ce qui supprimerait le télétravail ; « 0 » écrit par la chefferie, lui, compte. */
+ const maxTeletravail=(uid,an=Number(aujourdhui().slice(0,4)))=>{const d=droits(uid,an),v=d?String(d.Teletravail??'').replace(',','.').trim():'',n=Number(v);return v===''||!(n>=0)||d.Teletravail===0?parametre('TeletravailMax',2):n;};
+ const droitTeletravail=()=>demo()||(S().pm.DroitsConges||[]).some(d=>'Teletravail' in d);
+ const contexte=(l=absences())=>({membres:membresActifs(),absences:l,seuil:parametre('SeuilPermanence',50),ttMax:parametre('TeletravailMax',2),ttMaxDe:maxTeletravail,droits});
  const aConfirmer=a=>a.PersonneUID===me()&&!!(R.TYPES[a.Type]||{}).officiel&&((a.Statut==='Validée'&&!a.SaisieRHLe)||(a.Statut==='Annulée'&&!!a.SaisieRHLe));
  const aDecider=()=>absences().filter(a=>a.PersonneUID!==me()&&agents().has(a.PersonneUID)&&(chefferie()?['En attente chefferie','Annulation demandée'].includes(a.Statut):a.Statut==='En attente service')).sort((a,b)=>a.Debut.localeCompare(b.Debut));
 
@@ -285,11 +289,14 @@
    ${qui(texte(a.AvisServiceParUID),a.AvisServiceLe,texte(a.AvisService))}${qui(texte(a.DecisionParUID),a.DecisionLe,texte(a.Decision))}<div class="actions">${ac.map(([k,t],i)=>`<button type="button" class="${i?'secondary':''}" data-conge="${k}" data-id="${a.id}">${t}</button>`).join('')}</div>`);
  }
  function droitsForm(uid){
-  const e=E(),d=droits(uid,vue.annee),n=(k,t)=>e.field(t,`<input type="number" name="${k}" min="0" max="80" step="0.5" value="${d&&typeof d[k]==='number'?d[k]:''}">`);
-  e.dlg('Droits '+vue.annee,`<p><strong>${esc(H().personne(uid))}</strong></p><div class="ed-grid">${n('Conges','Congés annuels (jours)')}${n('RTT','RTT (jours)')}</div><p class="muted">Reportez les droits de l’application officielle, reliquats compris.</p>`);
-  $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const v=k=>{const t=ev.target.elements[k].value;return t===''?null:Number(t);},f={Conges:v('Conges'),RTT:v('RTT')};e.err('');
+  vue.annee=vue.annee||Number(aujourdhui().slice(0,4));
+  const e=E(),d=droits(uid,vue.annee),tt=droitTeletravail(),n=(k,t,max=80,aide='')=>e.field(t,`<input type="number" name="${k}" min="0" max="${max}" step="0.5" value="${d&&(typeof d[k]==='number'||(k==='Teletravail'&&typeof d[k]==='string'))?d[k]:''}">`,aide);
+  e.dlg('Droits '+vue.annee,`<p><strong>${esc(H().personne(uid))}</strong></p><div class="ed-grid">${n('Conges','Congés annuels (jours)')}${n('RTT','RTT (jours)')}${tt?n('Teletravail','Télétravail (jours par semaine)',5,'Sans indication, la règle commune s’applique : '+R.nb(parametre('TeletravailMax',2))+' par semaine.'):''}</div><p class="muted">Reportez les droits de l’application officielle, reliquats compris.</p>`);
+  $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const v=k=>{const t=ev.target.elements[k].value;return t===''?null:Number(t);},f={Conges:v('Conges'),RTT:v('RTT'),...(tt?{Teletravail:v('Teletravail')}:{})};e.err('');
+   if(tt&&f.Teletravail!==null&&f.Teletravail>5)return e.err('Le télétravail ne peut pas dépasser 5 jours par semaine.');
    if(Object.values(f).some(x=>x!==null&&(!(x>=0)||x>80||x*2%1)))return e.err('Saisissez des jours ou demi-journées, de 0 à 80.');
-   await e.apply([d?['UpdateRecord','DroitsConges',d.id,f]:['AddRecord','DroitsConges',null,{PersonneUID:uid,Annee:vue.annee,...f}]],'Droits enregistrés.');};
+   const ligne={...f,...(tt?{Teletravail:f.Teletravail===null?'':String(f.Teletravail)}:{})};
+   await e.apply([d?['UpdateRecord','DroitsConges',d.id,ligne]:['AddRecord','DroitsConges',null,{PersonneUID:uid,Annee:vue.annee,...ligne}]],'Droits enregistrés.');};
  }
 
  if(typeof document!=='undefined')document.addEventListener('click',ev=>{
@@ -320,5 +327,5 @@
  /* Absences confirmées, hors télétravail, avec le service de la personne ; le type n'est pas transmis. */
  const confirmees=()=>{const m=new Map(membresActifs().map(p=>[p.uid,p.ent]));return absences().filter(a=>R.confirmee(a)&&!R.estTT(a)&&m.has(a.PersonneUID)).map(({UID,PersonneUID,Debut,Fin,DebutPeriode,FinPeriode})=>({UID,PersonneUID,Debut,Fin,DebutPeriode,FinPeriode,ent:m.get(PersonneUID)}));};
  const suiviDonnees=()=>{const l=absences(),ag=agents(),v=x=>x===null?'':String(x).replace('.',',');return {annee:vue.annee,lignes:services(membresActifs().filter(p=>ag.has(p.uid))).flatMap(g=>g.l.map(p=>[g.titre,p.nom,...solde(p.uid,l).flatMap(s=>[v(s.valide),v(s.attente),v(s.q)])]))};};
- window.PortailConges={confirmees,suiviDonnees,view,accueil,attentes,disponible,absences,lisible,periode,membresActifs};
+ window.PortailConges={maxTeletravail,droitsForm,nb:R.nb,tientDroits:chefferie,annee:()=>vue.annee||(vue.annee=Number(aujourdhui().slice(0,4))),solde:uid=>solde(uid,absences()),confirmees,suiviDonnees,view,accueil,attentes,disponible,absences,lisible,periode,membresActifs};
 })();

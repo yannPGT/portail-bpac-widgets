@@ -1,0 +1,188 @@
+/* Portail BPAC · Personnel : équipe du bureau (services, fonctions, affectations) et fiche individuelle.
+   Trois tables distinctes, pour des droits de lecture distincts : DossiersAgents, CoordonneesAgents, DocumentsAgents.
+   Les droits réels sont ceux des règles d'accès Grist ; les boutons affichés ne sont que des indications.
+   Aucune écriture de ces tables n'est portée au journal, que d'autres agents peuvent lire : la fiche garde sa date et son auteur. */
+(function(){
+ 'use strict';
+ const BUREAU='E:DGSCGC:BPAC',TITULAIRE='Fonctionnaire titulaire',HORIZON=90;
+ const STATUTS=[TITULAIRE,'Contractuel','Militaire','Mis à disposition','Réserviste','Alternant ou apprenti','Stagiaire'];
+ const TYPES_DOC=['Contrat','Avenant','Arrêté','Fiche de poste','Convention de télétravail','Entretien professionnel','Autre'];
+ const FONCTIONS=['Chef de service','Adjoint au chef de service','Chargé de mission','Secrétaire','Alternant','Stagiaire'];
+
+ /* ---------- Logique pure ---------- */
+ const isoDay=v=>v===null||v===undefined||v===''?'':typeof v==='number'?new Date(v*1000).toISOString().slice(0,10):String(v).slice(0,10);
+ const plusJours=(j,n)=>new Date(Date.parse(j+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+ /* Termes de contrat et échéances de documents, dépassés ou à venir dans l'horizon, du plus proche au plus lointain. */
+ function echeances(dossiers,documents,jour,horizon=HORIZON){
+  const max=plusJours(jour,horizon);
+  return [...dossiers.filter(d=>d.Statut!==TITULAIRE).map(d=>({uid:d.PersonneUID,quoi:'Fin de contrat',date:isoDay(d.DateFinContrat)})),
+   ...documents.map(d=>({uid:d.PersonneUID,quoi:d.Intitule||d.Type,date:isoDay(d.Echeance)}))]
+   .filter(x=>x.date&&x.date<=max).map(x=>({...x,echu:x.date<jour})).sort((a,b)=>a.date.localeCompare(b.date));
+ }
+ /* Regroupement par service, services vides compris ; l'encadrement figure en tête. */
+ const rang=p=>!p.encadrant?2:/^adjoint/i.test(p.fonction||'')?1:0;
+ function equipe(services,membres){
+  return services.map(s=>({...s,l:membres.filter(p=>p.ent===s.uid).sort((a,b)=>rang(a)-rang(b)||a.nom.localeCompare(b.nom,'fr'))}))
+   .filter(s=>s.l.length||s.uid!==BUREAU).map(s=>({...s,sansChef:s.l.length>1&&!s.l.some(p=>p.encadrant)}));
+ }
+ const lienValide=u=>{try{return ['https:','http:'].includes(new URL(u).protocol);}catch(e){return false;}};
+ function erreurSituation(d){
+  if(!d.Statut)return 'Choisissez un statut.';
+  if(d.DateDebutContrat&&d.DateFinContrat&&d.DateFinContrat<d.DateDebutContrat)return 'La fin du contrat ne peut pas précéder son début.';
+  if(d.Quotite!==null&&!(d.Quotite>=10&&d.Quotite<=100))return 'La quotité de travail est comprise entre 10 et 100 %.';
+  return '';
+ }
+
+ /* ---------- Contexte et droits d'affichage ---------- */
+ const T=()=>window.PortailTravaux,H=()=>T().helpers,S=()=>T().state,E=()=>window.PortailEdition,K=()=>window.PortailConges;
+ const vue={fiche:''};
+ const me=()=>S().me.uid,demo=()=>!H().meOpt().perm,table=t=>S().pm[t]||[],presente=t=>!S().missing.has(t);
+ const membres=()=>K().membresActifs(),membre=uid=>membres().find(p=>p.uid===uid);
+ const personne=uid=>(fullData.Personnes||[]).find(p=>p.UID===uid);
+ /* Niveau attribué au compte : « Bureau » (lecture et tenue de tous les dossiers), « Service » (lecture de son service) ou aucun. */
+ function acces(){
+  if(!demo())return H().meOpt().perm.dossiers;
+  const p=H().meOpt().profil,moi=membre(me()),niveau=p==='Chefferie'?'Bureau':p==="Responsable d'entité"?'Service':'';
+  return {niveau,lisibles:new Set(membres().filter(x=>niveau==='Bureau'||(niveau&&moi&&x.ent===moi.ent)).map(x=>x.uid))};
+ }
+ const peutLire=uid=>uid===me()||acces().lisibles.has(uid),tient=uid=>acces().niveau==='Bureau'&&acces().lisibles.has(uid);
+ const gere=()=>H().gereAnnuaire()&&(!demo()||H().meOpt().profil==='Chefferie');
+ const de=(t,uid)=>table(t).find(r=>r.PersonneUID===uid)||null;
+ const services=()=>(fullData.Entites||[]).filter(e=>C.active(e)&&(e.UID===BUREAU||String(e.UID).startsWith(BUREAU+':'))).map(e=>({id:e.id,uid:e.UID,titre:e.UID===BUREAU?'Rattachés au bureau':e.Libelle||e.Sigle,sigle:e.Sigle||''})).sort((a,b)=>(b.uid===BUREAU)-(a.uid===BUREAU)||a.titre.localeCompare(b.titre,'fr'));
+ const disponible=()=>S().ready&&(K().disponible()||presente('DossiersAgents'));
+
+ /* ---------- Navigation ---------- */
+ const nav=()=>`<nav class="sousnav" aria-label="Rubriques du personnel">${[['planning','Planning et congés',K().disponible()],['equipe','Équipe',true],['mafiche','Ma fiche',!!membre(me())]].filter(x=>x[2]).map(([k,t])=>`<button type="button" data-perso="rubrique" data-r="${k}"${tab===k?' aria-current="page"':''}>${t}</button>`).join('')}</nav>`;
+ function view(){
+  if(!T().ensure())return;
+  if(tab==='planning'&&!K().disponible())tab='equipe';
+  if(tab==='mafiche'&&!membre(me()))tab='equipe';
+  if(tab==='planning')K().view();
+  else if(tab==='mafiche')$('#view').innerHTML=fiche(me());
+  else{if(vue.fiche&&(!membre(vue.fiche)||!peutLire(vue.fiche)))vue.fiche='';$('#view').innerHTML=vue.fiche?fiche(vue.fiche):ecranEquipe();}
+  $('#view').insertAdjacentHTML('afterbegin',nav());
+ }
+
+ /* ---------- Équipe ---------- */
+ const vide='<span class="muted">—</span>',jour=v=>v?H().dFr(v):vide;
+ const bouton=(k,t,attr='',cls='secondary btn-s')=>`<button type="button" class="${cls}" data-perso="${k}" ${attr}>${t}</button>`;
+ const enJours=n=>K().nb(n)+(n>1?' jours':' jour');
+ function ligne(p,suivi){
+  const d=suivi&&peutLire(p.uid)?de('DossiersAgents',p.uid):null,lit=peutLire(p.uid),dr=lit?K().maxTeletravail(p.uid):null;
+  return `<tr><td>${lit?`<button type="button" class="linklike strong" data-perso="fiche" data-uid="${esc(p.uid)}">${esc(p.nom)}</button>`:`<span class="strong">${esc(p.nom)}</span>`}</td><td>${esc(p.fonction)||vide}</td>${suivi?`<td>${d&&d.Statut?esc(d.Statut):lit?'<span class="muted">À renseigner</span>':vide}</td><td>${d&&d.Statut!==TITULAIRE?jour(isoDay(d.DateFinContrat)):vide}</td><td>${dr===null?vide:enJours(dr)}</td>`:''}</tr>`;
+ }
+ function panneauEcheances(){
+  const l=echeances(table('DossiersAgents'),table('DocumentsAgents'),H().jourCourant()).filter(x=>membre(x.uid)&&acces().lisibles.has(x.uid));
+  return l.length?`<section class="panel"><h3><span>Échéances à ${HORIZON} jours <small>${l.length}</small></span></h3><ul class="plist">${l.map(x=>`<li><button type="button" class="linklike" data-perso="fiche" data-uid="${esc(x.uid)}">${esc(H().personne(x.uid))}</button> ${esc(x.quoi)}, ${H().dFr(x.date)}${x.echu?' '+H().tag('Échu','tag-late'):''}</li>`).join('')}</ul></section>`:'';
+ }
+ function ecranEquipe(){
+  const g=gere(),suivi=!!acces().niveau&&presente('DossiersAgents'),gs=equipe(services(),membres()),n=membres().length;
+  const autres=[...(g?[`<button type="button" data-perso="service">Ajouter un service</button>`]:[]),...(window.PortailDepart.bouton()?['<button type="button" data-depart="ouvrir">Préparer un départ</button>']:[])];
+  return `<div class="page-head"><h2>Équipe</h2><p class="muted">${H().pl(n,'agent','agents')}</p>${g||autres.length?`<div class="h3-actions push">${H().menu(autres,'Autres actions sur l’équipe')}${g?bouton('agent','+ Ajouter un agent','',''):''}</div>`:''}</div>
+  ${suivi?panneauEcheances():''}
+  ${gs.map(s=>`<section class="panel"><h3><span>${esc(s.titre)} <small>${s.l.length}</small>${s.sansChef&&s.uid!==BUREAU?' '+H().tag('Ni chef ni adjoint','tag-wait'):''}</span>${g&&s.uid!==BUREAU?bouton('service','Modifier',`data-id="${s.id}" aria-label="Modifier le service : ${esc(s.titre)}"`):''}</h3>
+   ${s.l.length?`<div class="tablewrap"><table class="rtable rows equipe${suivi?' suivi':''}" aria-label="${esc(s.titre)}"><thead><tr><th>Agent</th><th>Fonction</th>${suivi?'<th>Statut</th><th>Fin de contrat</th><th>Télétravail par semaine</th>':''}</tr></thead><tbody>${s.l.map(p=>ligne(p,suivi)).join('')}</tbody></table></div>`:'<p class="empty">Aucun agent affecté.</p>'}</section>`).join('')}`;
+ }
+
+ /* ---------- Fiche individuelle ---------- */
+ const donnees=l=>`<dl class="donnees">${l.map(([t,v])=>`<div><dt>${t}</dt><dd>${v||vide}</dd></div>`).join('')}</dl>`;
+ const rubrique=(titre,action,corps)=>`<section class="panel"><h3><span>${titre}</span>${action}</h3>${corps}</section>`;
+ const suiviModif=r=>r&&r.ModifieLe?`<p class="muted maj">Mise à jour le ${H().dFr(r.ModifieLe)}${r.ModifieParUID?' par '+esc(H().personne(r.ModifieParUID)):''}</p>`:'';
+ function fiche(uid){
+  const p=membre(uid),r=personne(uid),t=tient(uid),moi=uid===me(),d=de('DossiersAgents',uid),c=de('CoordonneesAgents',uid),docs=table('DocumentsAgents').filter(x=>x.PersonneUID===uid).sort((a,b)=>isoDay(b.DateDocument).localeCompare(isoDay(a.DateDocument)));
+  const at=`data-uid="${esc(uid)}"`,mod=(k,nom,oui)=>oui?bouton(k,'Modifier',`${at} aria-label="Modifier : ${nom}"`):'';
+  const parts=[rubrique('Affectation',mod('affectation','affectation',gere()),donnees([['Service',esc(p.service)],['Fonction',esc(p.fonction)],['Courriel professionnel',esc(r.Courriel)],['Téléphone professionnel',esc([r.Telephone,r.TelephonePortable].filter(Boolean).join(' · '))]]))];
+  if(presente('DossiersAgents'))parts.push(rubrique('Situation administrative',mod('situation','situation administrative',t),d?donnees([['Statut',esc(d.Statut)],['Corps ou grade',esc(d.Corps)],['Arrivée au bureau',jour(isoDay(d.DateArrivee))],...(d.Statut===TITULAIRE?[]:[['Début du contrat',jour(isoDay(d.DateDebutContrat))],['Fin du contrat',jour(isoDay(d.DateFinContrat))]]),['Quotité de travail',d.Quotite?esc(d.Quotite)+' %':'']])+suiviModif(d):'<p class="empty">À renseigner par la chefferie.</p>'));
+  if(K().disponible()&&K().lisible({PersonneUID:uid}))parts.push(rubrique('Droits '+K().annee(),K().tientDroits()?bouton('droits','Modifier',`${at} aria-label="Modifier : droits annuels"`):'',donnees([...K().solde(uid).map(s=>[s.titre,s.q===null?'<span class="muted">Non renseigné</span>':`${enJours(s.q)}, dont ${K().nb(s.reste)} à poser`]),['Télétravail',enJours(K().maxTeletravail(uid))+' par semaine au plus']])+'<p class="muted maj">Suivi indicatif : l’application officielle fait foi.</p>'));
+  if(presente('CoordonneesAgents'))parts.push(rubrique('Coordonnées personnelles',mod('coordonnees','coordonnées personnelles',t||moi),c?donnees([['Adresse',`<span class="pre">${esc(c.Adresse)}</span>`],['Téléphone',esc(c.Telephone)],['Courriel',esc(c.Courriel)]].map(([k,v])=>[k,/^<span class="pre"><\/span>$/.test(v)?'':v]))+`<h4>Personne à prévenir</h4>`+donnees([['Nom',esc(c.UrgenceNom)],['Lien',esc(c.UrgenceLien)],['Téléphone',esc(c.UrgenceTelephone)]])+suiviModif(c):`<p class="empty">${moi?'Renseignez vos coordonnées et la personne à prévenir.':'Non renseignées.'}</p>`));
+  if(presente('DocumentsAgents'))parts.push(rubrique('Documents administratifs',t?bouton('document','Ajouter',`${at} aria-label="Ajouter un document"`):'',docs.length?`<ul class="docs-agent">${docs.map(x=>`<li><div>${lienValide(x.Url)?`<a href="${esc(x.Url)}" target="_blank" rel="noopener noreferrer">${esc(x.Intitule||x.Type)}</a>`:`<strong>${esc(x.Intitule||x.Type)}</strong>`}<small>${[x.Intitule?esc(x.Type):'',isoDay(x.DateDocument)&&'du '+H().dFr(isoDay(x.DateDocument)),isoDay(x.Echeance)&&'échéance le '+H().dFr(isoDay(x.Echeance))].filter(Boolean).join(' · ')}</small></div>${t?H().menu([`<button type="button" data-perso="document" ${at} data-id="${x.id}">Modifier</button>`,`<button type="button" data-perso="retirer" data-id="${x.id}">Retirer de la liste</button>`],'Autres actions : '+(x.Intitule||x.Type)):''}</li>`).join('')}</ul>`:'<p class="empty">Aucun document référencé.</p>'));
+  return `${tab==='equipe'?'<button type="button" class="linklike retour" data-perso="retour">‹ Équipe</button>':''}<div class="page-head"><h2>${tab==='mafiche'?'Ma fiche':esc(p.nom)}</h2><p class="muted">${tab==='mafiche'?'Consultable par vous et par les responsables habilités.':esc([p.fonction,p.service].filter(Boolean).join(' · '))}</p></div><div class="fiche-agent">${parts.join('')}</div>`;
+ }
+
+ /* ---------- Saisie ---------- */
+ const signe=()=>({ModifieLe:E().nowIso(),ModifieParUID:me()});
+ const v=(f,n)=>E().val(f,n);
+ /* Une ligne par agent et par table : relue avant écriture, pour ne pas écraser une saisie concurrente ni créer de doublon. */
+ async function enregistrer(t,uid,lu,champs,message){
+  let cur;try{cur=(await E().freshAll(t)).find(r=>r.PersonneUID===uid);}catch(x){return E().err('Lecture impossible : '+(x.message||x));}
+  if((cur&&!lu)||(cur&&lu&&cur.ModifieLe!==lu.ModifieLe)||(!cur&&lu))return E().err('Cette fiche a changé entre-temps. Fermez, puis actualisez les données.');
+  return E().apply([cur?['UpdateRecord',t,cur.id,{...champs,...signe()}]:['AddRecord',t,null,{PersonneUID:uid,...champs,...signe()}]],message);
+ }
+ const nomme=uid=>`<p><strong>${esc(H().personne(uid))}</strong></p>`;
+ function situation(uid){
+  const e=E(),d=de('DossiersAgents',uid),x=d||{Quotite:100};
+  e.dlg('Situation administrative',nomme(uid)+`<div class="ed-grid">${e.field('Statut *',`<select name="Statut">${e.options(STATUTS,x.Statut||'','— Choisir —')}</select>`)}${e.field('Corps ou grade',`<input name="Corps" maxlength="120" value="${esc(x.Corps||'')}">`)}
+   ${e.field('Arrivée au bureau',`<input type="date" name="DateArrivee" value="${isoDay(x.DateArrivee)}">`)}${e.field('Quotité de travail (%)',`<input type="number" name="Quotite" min="10" max="100" step="5" value="${x.Quotite||''}">`)}
+   ${e.field('Début du contrat',`<input type="date" name="DateDebutContrat" value="${isoDay(x.DateDebutContrat)}">`)}${e.field('Fin du contrat',`<input type="date" name="DateFinContrat" value="${isoDay(x.DateFinContrat)}">`,'Rappelée 90 jours avant le terme.')}</div>`);
+  const f=$('#ed-form'),maj=()=>['DateDebutContrat','DateFinContrat'].forEach(n=>{f.elements[n].closest('label').hidden=f.elements.Statut.value===TITULAIRE;});
+  f.elements.Statut.addEventListener('change',maj);maj();
+  f.onsubmit=async ev=>{ev.preventDefault();e.err('');const tit=v(f,'Statut')===TITULAIRE,b={Statut:v(f,'Statut'),Corps:v(f,'Corps'),DateArrivee:v(f,'DateArrivee'),DateDebutContrat:tit?'':v(f,'DateDebutContrat'),DateFinContrat:tit?'':v(f,'DateFinContrat'),Quotite:v(f,'Quotite')===''?null:Number(v(f,'Quotite'))},faux=erreurSituation(b);
+   if(faux)return e.err(faux);
+   await enregistrer('DossiersAgents',uid,d,{...b,...Object.fromEntries(['DateArrivee','DateDebutContrat','DateFinContrat'].map(k=>[k,e.dateOut(b[k])]))},'Situation enregistrée.');};
+ }
+ function coordonnees(uid){
+  const e=E(),c=de('CoordonneesAgents',uid),x=c||{},ch=(n,t,a='')=>e.field(t,`<input name="${n}" maxlength="200" value="${esc(x[n]||'')}" ${a}>`);
+  e.dlg('Coordonnées personnelles',nomme(uid)+e.field('Adresse',e.area('Adresse',x.Adresse||''))+`<div class="ed-grid">${ch('Telephone','Téléphone','type="tel"')}${ch('Courriel','Courriel','type="email"')}</div><fieldset class="groupe"><legend>Personne à prévenir</legend><div class="ed-grid">${ch('UrgenceNom','Nom et prénom')}${ch('UrgenceLien','Lien avec l’agent')}${ch('UrgenceTelephone','Téléphone','type="tel"')}</div></fieldset><p class="muted">Données facultatives, consultables par l’agent et les responsables habilités. La personne à prévenir doit être informée de cet enregistrement.</p>`);
+  const f=$('#ed-form');
+  f.onsubmit=async ev=>{ev.preventDefault();e.err('');const b=Object.fromEntries(['Adresse','Telephone','Courriel','UrgenceNom','UrgenceLien','UrgenceTelephone'].map(k=>[k,v(f,k)]));
+   if(b.Courriel&&!C.valid(b.Courriel))return e.err('Cette adresse électronique n’est pas valide.');
+   if(b.UrgenceNom&&!b.UrgenceTelephone)return e.err('Indiquez le téléphone de la personne à prévenir.');
+   await enregistrer('CoordonneesAgents',uid,c,b,'Coordonnées enregistrées.');};
+ }
+ function documentForm(uid,id){
+  const e=E(),x=id?table('DocumentsAgents').find(r=>r.id===id):{};if(!x)return;
+  e.dlg(id?'Modifier le document':'Ajouter un document',nomme(uid)+`<div class="ed-grid">${e.field('Type *',`<select name="Type">${e.options(TYPES_DOC,x.Type||'','— Choisir —')}</select>`)}${e.field('Intitulé',`<input name="Intitule" maxlength="200" value="${esc(x.Intitule||'')}">`)}
+   ${e.field('Date du document',`<input type="date" name="DateDocument" value="${isoDay(x.DateDocument)}">`)}${e.field('Échéance',`<input type="date" name="Echeance" value="${isoDay(x.Echeance)}">`,'Facultatif. Rappelée 90 jours avant.')}</div>${e.field('Lien vers le document',`<input type="url" name="Url" value="${esc(x.Url||'')}">`,'Fichier conservé dans un dossier à accès restreint.')}<p class="muted">Aucune pièce médicale.</p>`);
+  const f=$('#ed-form');
+  f.onsubmit=async ev=>{ev.preventDefault();e.err('');const b={Type:v(f,'Type'),Intitule:v(f,'Intitule'),DateDocument:e.dateOut(v(f,'DateDocument')),Echeance:e.dateOut(v(f,'Echeance')),Url:v(f,'Url')};
+   if(!b.Type)return e.err('Choisissez un type de document.');if(b.Url&&!lienValide(b.Url))return e.err('Le lien doit commencer par https://.');
+   await e.apply([id?['UpdateRecord','DocumentsAgents',id,{...b,...signe()}]:['AddRecord','DocumentsAgents',null,{UID:e.stamp('DA:'),PersonneUID:uid,...b,...signe()}]],id?'Document modifié.':'Document ajouté.');};
+ }
+
+ /* ---------- Organisation : écritures de l'annuaire, journalisées comme les autres ---------- */
+ async function ecrireAnnuaire(t,id,champs,action,message){
+  if(await write([[id?'UpdateRecord':'AddRecord',t,id||null,champs],history(t,id||0,action,C.changes((id&&fullData[t].find(r=>r.id===id))||{},champs),H().personne(me()))],message)){$('#modal').close();return true;}
+  return E().err($('#message').textContent||'Enregistrement impossible.');
+ }
+ const selService=id=>`<select name="Entite">${E().options(services().map(s=>[String(s.id),s.titre]),id?String(id):'','— Choisir —')}</select>`;
+ const champFonction=x=>E().field('Fonction *',`<input name="Fonction" list="fonctions" maxlength="120" value="${esc(x||'')}"><datalist id="fonctions">${[...new Set([...FONCTIONS,...membres().map(p=>p.fonction).filter(Boolean)])].map(o=>`<option value="${esc(o)}"></option>`).join('')}</datalist>`,'« Chef… » et « Adjoint… » assurent l’encadrement ; « Alternant » et « Stagiaire » ne comptent pas dans la permanence.');
+ function affectation(uid){
+  const e=E(),p=personne(uid),nouveau=!p,ch=(n,t,req)=>e.field(t+(req?' *':''),`<input name="${n}" maxlength="200" value="${esc((p||{})[n]||'')}">`);
+  e.dlg(nouveau?'Ajouter un agent':'Modifier l’affectation',`<div class="ed-grid">${ch('Prenom','Prénom',true)}${ch('Nom','Nom',true)}${e.field('Service *',selService(p&&p.Entite))}${champFonction(p&&p.Fonction)}${ch('Courriel','Courriel professionnel')}${ch('Telephone','Téléphone professionnel')}</div><p class="muted">${nouveau?'Cet ajout n’ouvre aucun accès : le compte se crée dans la table Habilitations.':'Pour un chef de service ou un adjoint, le profil et le service du compte sont à mettre à jour dans la table Habilitations.'}</p>`);
+  const f=$('#ed-form');
+  f.onsubmit=async ev=>{ev.preventDefault();e.err('');const b=Object.fromEntries(['Prenom','Nom','Fonction','Courriel','Telephone'].map(k=>[k,v(f,k)]));b.Entite=Number(v(f,'Entite'));
+   if(!b.Prenom||!b.Nom||!b.Entite||!b.Fonction)return e.err('Prénom, nom, service et fonction sont obligatoires.');
+   if(C.emails(b.Courriel).some(a=>!C.valid(a)))return e.err('Cette adresse électronique n’est pas valide.');
+   if(nouveau&&membres().some(m=>C.norm(m.nom)===C.norm(b.Nom+' '+b.Prenom)))return e.err('Un agent du bureau porte déjà ce nom.');
+   if(!nouveau){for(const k of Object.keys(b))if((p[k]||'')===(b[k]||''))delete b[k];if(!Object.keys(b).length){$('#modal').close();return say('Aucune modification.');}}
+   await ecrireAnnuaire('Personnes',p?p.id:0,nouveau?{...b,UID:'P:'+crypto.randomUUID(),Actif:true,Source:'Saisie BPAC'}:b,nouveau?'Ajout d’un agent':'Modification de l’affectation',nouveau?'Agent ajouté.':'Affectation enregistrée.');};
+ }
+ function serviceForm(id){
+  const e=E(),s=id?fullData.Entites.find(x=>x.id===id):{},n=id?membres().filter(p=>p.ent===s.UID).length:0;
+  e.dlg(id?'Modifier le service':'Ajouter un service',`<div class="ed-grid">${e.field('Intitulé *',`<input name="Libelle" maxlength="200" value="${esc(s.Libelle||'')}">`)}${e.field('Sigle *',`<input name="Sigle" maxlength="12" value="${esc(s.Sigle||'')}">`)}</div>${id?`<label class="case"><input type="checkbox" name="Actif" checked ${n?'disabled':''}> Service en activité</label>${n?`<p class="muted">Pour le supprimer de l’organisation, réaffectez d’abord ${n>1?'ses '+n+' agents':'son agent'}.</p>`:''}`:''}`);
+  const f=$('#ed-form');
+  f.onsubmit=async ev=>{ev.preventDefault();e.err('');const Libelle=v(f,'Libelle'),Sigle=v(f,'Sigle').toUpperCase();
+   if(!Libelle||!/^[A-Z0-9-]{2,12}$/.test(Sigle))return e.err('Indiquez l’intitulé et un sigle de 2 à 12 lettres ou chiffres.');
+   if(services().some(x=>x.id!==id&&(C.norm(x.sigle)===C.norm(Sigle)||C.norm(x.titre)===C.norm(Libelle))))return e.err('Un service du bureau porte déjà ce sigle ou cet intitulé.');
+   const UID=BUREAU+':'+Sigle;if(!id&&fullData.Entites.some(x=>x.UID===UID))return e.err('Ce sigle a déjà été utilisé par un ancien service.');
+   const bureau=fullData.Entites.find(x=>x.UID===BUREAU);
+   await ecrireAnnuaire('Entites',id,id?{Libelle,Sigle,...(f.elements.Actif.checked?{}:{Actif:false})}:{UID,Libelle,Sigle,Type:'DGSCGC',Actif:true,OrganisationParent:bureau?bureau.id:0,Source:'Saisie BPAC'},id?'Modification du service':'Ajout d’un service',id?'Service enregistré.':'Service ajouté.');};
+ }
+
+ if(typeof document!=='undefined')document.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-perso]');if(!b)return;
+  const k=b.dataset.perso,uid=b.dataset.uid,id=Number(b.dataset.id)||0;
+  if(k==='rubrique'){tab=b.dataset.r;vue.fiche='';S().sel=null;return render();}
+  if(k==='fiche'){tab='equipe';vue.fiche=uid;render();return window.scrollTo(0,0);}
+  if(k==='retour'){const u=vue.fiche;vue.fiche='';render();const l=[...document.querySelectorAll('.equipe [data-perso=fiche]')].find(x=>x.dataset.uid===u);if(l)l.focus();return;}
+  if(k==='situation')return situation(uid);
+  if(k==='coordonnees')return coordonnees(uid);
+  if(k==='droits')return K().droitsForm(uid);
+  if(k==='document')return documentForm(uid,id);
+  if(k==='retirer'){const d=table('DocumentsAgents').find(x=>x.id===id);if(d&&confirm('Retirer « '+(d.Intitule||d.Type)+' » de la liste ? Le fichier d’origine n’est pas supprimé.'))E().apply([['RemoveRecord','DocumentsAgents',id]],'Document retiré de la liste.');return;}
+  if(k==='agent')return affectation('');
+  if(k==='affectation')return affectation(uid);
+  if(k==='service')return serviceForm(id);
+ });
+ window.PortailPersonnel={view,disponible,echeances,equipe,erreurSituation,lienValide,fermer(){vue.fiche='';}};
+})();

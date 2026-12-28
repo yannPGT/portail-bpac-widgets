@@ -628,3 +628,16 @@ nav.sub{margin-bottom:16px}
 @media print{body.print-planning .prevision{display:none}}
 .bibliotheque td:first-child{width:42%;overflow-wrap:anywhere}.bib-espace{font-size:14px;padding:6px 0}
 @media(max-width:600px){.page-head .seg{flex-wrap:wrap}.bibliotheque td:first-child{width:auto}}
+/* Personnel : rubriques, équipe et fiche individuelle */
+.sousnav{display:flex;padding:0;gap:4px;border-bottom:1px solid var(--line);margin:0 0 18px;overflow-x:auto}
+.sousnav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--ink2);padding:8px 14px;font-weight:500;white-space:nowrap;min-height:40px}
+.sousnav button:hover{color:var(--blue);background:none}.sousnav button[aria-current]{color:var(--blue);border-bottom-color:var(--blue);font-weight:700}
+.equipe{table-layout:fixed}.equipe th:first-child{width:30%}.equipe.suivi th:first-child{width:24%}
+.fiche-agent{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}.fiche-agent .panel{margin:0;height:100%}.fiche-agent .panel h4{margin:18px 0 4px;font-size:14px;font-weight:700;color:var(--ink)}
+.donnees{margin:0}.donnees>div{display:grid;grid-template-columns:170px minmax(0,1fr);gap:12px;padding:6px 0;border-top:1px solid var(--line)}.donnees>div:first-child{border-top:0}.donnees dt{color:var(--muted)}.donnees dd{margin:0;overflow-wrap:anywhere}.donnees .pre{white-space:pre-line}
+.panel .maj{margin:10px 0 0;font-size:13px}.docs-agent{list-style:none;margin:0;padding:0}.docs-agent li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.docs-agent li:first-child{border-top:0}.docs-agent small{display:block;color:var(--muted)}.docs-agent a{display:inline-block;min-height:24px}
+.ed-form .groupe{border:1px solid var(--line);border-radius:var(--radius);padding:8px 14px 0;margin:0 0 12px}.groupe legend{font-weight:700;padding:0 6px}.ed-form .case{display:flex;align-items:center;gap:10px}.ed-form .case input{width:18px;height:18px;margin:0;accent-color:var(--blue)}
+.retour{margin-bottom:10px}
+@media(max-width:900px){.fiche-agent{grid-template-columns:1fr}}
+@media(max-width:600px){.sousnav button{flex:1 0 auto;padding:8px 6px;font-size:14px}.equipe{table-layout:auto}.donnees>div{grid-template-columns:130px minmax(0,1fr)}}
+@media print{body.print-planning .sousnav{display:none}}

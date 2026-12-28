@@ -2,7 +2,7 @@
    les onglets historiques (directory, organisation, updates) deviennent des sous-rubriques de l'Annuaire. */
 (function(){
  'use strict';
- const SECTION={home:'home',projets:'travaux',missions:'travaux',charge:'travaux',decisions:'travaux',documents:'travaux',apps:'apps',plan:'plan',planning:'planning',directory:'annuaire',organisation:'annuaire',updates:'annuaire'};
+ const SECTION={home:'home',projets:'travaux',missions:'travaux',charge:'travaux',decisions:'travaux',documents:'travaux',apps:'apps',plan:'plan',planning:'planning',equipe:'planning',mafiche:'planning',directory:'annuaire',organisation:'annuaire',updates:'annuaire'};
  const SUB=[['directory','Annuaire'],['organisation','Organisation'],['updates','Actualisation']];
  const gere=()=>window.PortailTravaux.helpers.gereAnnuaire();
  /* Écriture dans l'annuaire réservée à ses gestionnaires ; Grist applique la même règle. */
@@ -19,7 +19,7 @@
   $('#notice').hidden=true;
   $('#mode').textContent=live?'Connecté':'Démonstration';
   if(sec==='home'){window.PortailDashboard.view();return;}
-  if(sec==='planning'){window.PortailConges.view();return;}
+  if(sec==='planning'){window.PortailPersonnel.view();return;}
   if(sec==='apps'){window.PortailApplications.view();return;}
   if(sec==='plan'){window.PortailPlan.view();return;}
   if(sec==='travaux'){window.PortailTravaux.travauxView();return;}
@@ -53,11 +53,11 @@
  const listeAnnuaire=directory;directory=function(){listeAnnuaire();annuaire();};
  /* Tableaux adaptatifs : sous 600 px, chaque ligne devient une carte ; étiquettes tirées des en-têtes. */
  function adaptTables(){document.querySelectorAll('#view .tablewrap table:not(.pa-table), #view table.rtable').forEach(t=>{t.classList.add('rtable');const h=[...t.querySelectorAll('thead th')].map(x=>x.textContent.trim());t.querySelectorAll('tbody tr').forEach(r=>[...r.children].forEach((c,i)=>{if(h[i]&&!c.dataset.label)c.dataset.label=h[i];}));if(!t.getAttribute('aria-label')&&!t.querySelector('caption')){const t3=t.closest('section')?.querySelector('h2,h3');if(t3)t.setAttribute('aria-label',t3.textContent.trim());}});}
- const finalRender=render;render=function(){finalRender();window.PortailAlertes.maj();if(tab!=='plan'&&tab!=='apps')adaptTables();$('[data-section=planning]').hidden=live&&!(window.PortailTravaux.state.ready&&window.PortailConges.disponible());};
+ const finalRender=render;render=function(){finalRender();window.PortailAlertes.maj();if(tab!=='plan'&&tab!=='apps')adaptTables();$('[data-section=planning]').hidden=live&&!window.PortailPersonnel.disponible();};
  /* Navigation : retour à l'écran d'origine, à la même hauteur ; un nouvel écran s'ouvre en haut de page. */
  const nav={pile:[],vue:null,retour:null};
  const S=()=>window.PortailTravaux.state,cle=v=>v.tab+(v.sel?v.sel.t+v.sel.id:'');
- const NOMS={home:'Accueil',plan:'Plan d’action',planning:'Planning',projets:'Projets',missions:'Missions',charge:'Charge',decisions:'Décisions',documents:'Documents'};
+ const NOMS={home:'Accueil',plan:'Plan d’action',planning:'Planning',equipe:'Équipe',mafiche:'Ma fiche',projets:'Projets',missions:'Missions',charge:'Charge',decisions:'Décisions',documents:'Documents'};
  window.PortailNav={
   label(){const v=nav.pile[nav.pile.length-1];if(!v)return tab==='projets'?'Projets':'Missions';if(!v.sel)return NOMS[v.tab]||'Retour';const l=S().pm[v.sel.t==='P'?'Projets':'Missions'].find(x=>x.id===v.sel.id);return l?(l.Titre||l.Intitule):'Retour';},
   back(){const v=nav.pile.pop();nav.retour=v?v.y:0;if(v){tab=v.tab;S().sel=v.sel;}else S().sel=null;render();}
@@ -93,6 +93,6 @@
  }
  document.addEventListener('visibilitychange',rafraichir);window.addEventListener('focus',rafraichir);
  const avecHeure=render;render=function(){avecHeure();heure();};
- document.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>{const s=b.dataset.section;if(SECTION[tab]!==s){tab=s==='home'?'home':s==='travaux'?'missions':s==='plan'?'plan':s==='planning'?'planning':s==='apps'?'apps':'directory';}window.PortailTravaux.state.sel=null;render();});
+ document.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>{const s=b.dataset.section;window.PortailPersonnel.fermer();if(SECTION[tab]!==s){tab=s==='home'?'home':s==='travaux'?'missions':s==='plan'?'plan':s==='planning'?'planning':s==='apps'?'apps':'directory';}window.PortailTravaux.state.sel=null;render();});
  render();
 })();

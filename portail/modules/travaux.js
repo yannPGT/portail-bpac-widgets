@@ -2,7 +2,7 @@
    Les droits sont portés par les règles d'accès Grist : le widget n'affiche que les lignes que Grist renvoie. */
 (function(){
  'use strict';
- const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique','Parametres','Applications','Absences','DroitsConges','Messages','AlertesLues'];
+ const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique','Parametres','Applications','Absences','DroitsConges','Messages','AlertesLues','DossiersAgents','CoordonneesAgents','DocumentsAgents'];
  const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
  const state={missing:new Set(),pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
   me:{options:[],uid:'',error:'',loaded:false},
@@ -41,7 +41,7 @@
   if(!live){const ids=[...new Set(state.pm.Missions.map(m=>m.ResponsableUID).filter(Boolean))];const fonction=u=>((fullData.Personnes||[]).find(p=>p.UID===u)||{}).Fonction||'';
    me.options=ids.map((u,i)=>({uid:u,label:personne(u),profil:i===0||/chef de bureau/i.test(fonction(u))?'Chefferie':/^Chef /.test(fonction(u))?"Responsable d'entité":'Collaborateur',perm:null}));}
   else{
-   try{const rows=C.rows(await grist.docApi.fetchTable('Habilitations'));me.lignes=rows;me.options=rows.filter(r=>r.PersonneUID).map(r=>({uid:r.PersonneUID,label:r.CourrielCompte||personne(r.PersonneUID),profil:r.ProfilPortail||'',perm:{ME:new Set(listIds(r.MissionsEdition)),MG:new Set(listIds(r.MissionsGestion)),PE:new Set(listIds(r.ProjetsEdition)),PG:new Set(listIds(r.ProjetsGestion)),PC:new Set(listIds(r.ProjetsComplet)),entUid:r.EntiteUIDCompte||'',circuit:r.CircuitAbsence||'',agents:new Set((Array.isArray(r.AgentsService)?r.AgentsService:[]).slice(1))}}));
+   try{const rows=C.rows(await grist.docApi.fetchTable('Habilitations'));me.lignes=rows;me.options=rows.filter(r=>r.PersonneUID).map(r=>({uid:r.PersonneUID,label:r.CourrielCompte||personne(r.PersonneUID),profil:r.ProfilPortail||'',perm:{ME:new Set(listIds(r.MissionsEdition)),MG:new Set(listIds(r.MissionsGestion)),PE:new Set(listIds(r.ProjetsEdition)),PG:new Set(listIds(r.ProjetsGestion)),PC:new Set(listIds(r.ProjetsComplet)),entUid:r.EntiteUIDCompte||'',circuit:r.CircuitAbsence||'',agents:new Set((Array.isArray(r.AgentsService)?r.AgentsService:[]).slice(1)),dossiers:{niveau:r.AccesDossiers||'',lisibles:new Set((Array.isArray(r.DossiersLisibles)?r.DossiersLisibles:[]).slice(1))}}}));
     if(!me.options.length)me.error='Votre compte n’est relié à aucune personne de l’annuaire : « mes missions » est indisponible.';}
    catch(e){me.options=[];me.error='Identité non déterminée ('+(e.message||e)+') : « mes missions » est indisponible.';}
   }
@@ -102,7 +102,7 @@
  }
  /* Une écriture courante ne change qu'un petit nombre de tables. Dès qu'elle peut modifier des droits de lecture
     (partage, visibilité, responsable, création, suppression), tout est relu. */
- const DERIVEES={Missions:['Projets','PlanActions'],Projets:['Missions','PlanActions'],Validations:['Missions','Projets']},SIMPLES=['Documents','NoteSections','NotePoints','Validations','Avis','Historique','Messages','AlertesLues','Jalons','MissionsPartenaires','Absences','DroitsConges'],DROITS=['ResponsableUID','SuperviseurUID','ValideurUID','Visibilite','EntitePiloteUID','ProjetUID'];
+ const DERIVEES={Missions:['Projets','PlanActions'],Projets:['Missions','PlanActions'],Validations:['Missions','Projets']},SIMPLES=['Documents','NoteSections','NotePoints','Validations','Avis','Historique','Messages','AlertesLues','Jalons','MissionsPartenaires','Absences','DroitsConges','DossiersAgents','CoordonneesAgents','DocumentsAgents'],DROITS=['ResponsableUID','SuperviseurUID','ValideurUID','Visibilite','EntitePiloteUID','ProjetUID'];
  function aRelire(actions){
   const l=new Set();
   for(const [op,t,,f] of actions){
