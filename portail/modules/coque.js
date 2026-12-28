@@ -86,7 +86,7 @@
  /* Retour sur la page après une absence : les données sont relues, sauf pendant une saisie. L'heure de lecture reste consultable. */
  const PEREMPTION=5*60000;let relit=false;
  const heure=()=>{const l=S().luLe,p=$('#lu-le');if(p)p.textContent=l?'Données lues à '+l.toLocaleTimeString('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'}):'';};
- const occupe=()=>$('#modal').open||relit||/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||'');
+ const occupe=()=>!!document.querySelector('dialog[open]')||relit||/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||'');
  async function rafraichir(){
   if(!live||document.hidden||occupe()||!S().luLe||Date.now()-S().luLe.getTime()<PEREMPTION)return;
   relit=true;try{await load();if(!$('#modal').open)render();}catch(e){say('Actualisation automatique impossible : '+(e.message||e));}finally{relit=false;}

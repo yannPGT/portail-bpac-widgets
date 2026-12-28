@@ -641,3 +641,13 @@ nav.sub{margin-bottom:16px}
 @media(max-width:900px){.fiche-agent{grid-template-columns:1fr}}
 @media(max-width:600px){.sousnav button{flex:1 0 auto;padding:8px 6px;font-size:14px}.equipe{table-layout:auto}.donnees>div{grid-template-columns:130px minmax(0,1fr)}}
 @media print{body.print-planning .sousnav{display:none}}
+
+/* Aide et visite guidée */
+.aide-t{display:flex;gap:10px;align-items:center;margin:0 0 14px}.aide-t input{flex:1;min-width:0}.aide-t button{white-space:nowrap}
+.aide-r{margin:0 0 18px}.aide-r h3{font-size:16px;margin:0 0 4px}.aide-r details{border-top:1px solid var(--line)}.aide-r summary{padding:10px 2px;cursor:pointer;font-weight:500;color:var(--blue)}.aide-r details>div{padding:0 2px 10px 16px}.aide-r details p{margin:0 0 8px}.aide-r ol,.aide-r ul{margin:0 0 8px;padding-left:20px}.aide-r kbd{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.bienvenue{display:flex;align-items:center;justify-content:space-between;gap:10px 20px;flex-wrap:wrap}.bienvenue p{margin:0}.bienvenue>div{display:flex;align-items:center;gap:16px}
+dialog#visite{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;overflow:hidden}dialog#visite::backdrop{background:none}
+.visite-halo{position:absolute;border-radius:8px;outline:3px solid #fff;box-shadow:0 0 0 200vmax rgba(22,22,22,.6);pointer-events:none}.visite-halo.sans{inset:0;outline:0;border-radius:0;box-shadow:none;background:rgba(22,22,22,.6)}
+.visite-carte{position:absolute;width:min(380px,calc(100vw - 24px));background:#fff;border-radius:var(--radius);padding:18px 20px;box-shadow:0 6px 20px rgba(22,22,22,.25)}.visite-carte h2{font-size:19px;margin:0 0 6px}.visite-carte h2:focus{outline:0}.visite-carte p{margin:0 0 14px}.visite-carte .visite-n{margin:0 0 4px;font-size:13px;color:var(--muted)}.visite-carte .actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0}.visite-carte .linklike{margin-left:auto}
+@media(max-width:600px){.aide-t{flex-direction:column;align-items:stretch}}
+.tools .court{display:none;font-weight:700}@media(max-width:600px){.tools .long{display:none}.tools .court{display:inline}}
