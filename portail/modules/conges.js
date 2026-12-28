@@ -3,7 +3,7 @@
    Les décisions sont conservées dans la demande elle-même et non au journal, que d'autres agents peuvent lire. */
 (function(){
  'use strict';
- const R=window.PortailCongesRegles,BUREAU='E:DGSCGC:BPAC',CHEF="Responsable d'entité",EXCEPTIONNELLE='Absence exceptionnelle';
+ const R=window.PortailCongesRegles,BUREAU='E:DGSCGC:BPAC',CHEF="Responsable d'entité",EXCEPTIONNELLE='Absence exceptionnelle',MISSION='Mission extérieure';
  const T=()=>window.PortailTravaux,H=()=>T().helpers,S=()=>T().state,E=()=>window.PortailEdition;
  const X=(k,t)=>window.PortailExports.bouton(k,t);
  const vue={onglet:'planning',mois:'',service:'',annee:0};
@@ -24,9 +24,11 @@
  const circuit=()=>!demo()?H().meOpt().perm.circuit:profil()==='Chefferie'?'Validée':profil()===CHEF?'En attente chefferie':'En attente service';
  const chefferie=()=>profil()==='Chefferie',valideur=()=>chefferie()||profil()===CHEF;
  const disponible=()=>!S().missing.has('Absences');
+ /* Destination et déclaration groupée : proposées une fois la colonne créée dans Grist, avec la règle qui l'accompagne. */
+ const missionsDetaillees=()=>demo()||(S().pm.Absences||[]).some(a=>'Destination' in a);
 
  /* ---------- Données ---------- */
- const lire=l=>l.map(a=>({...a,Type:texte(a.Type),Debut:isoDay(a.Debut),Fin:isoDay(a.Fin),Motif:texte(a.MotifDerogation),Commentaire:texte(a.Commentaire)}));
+ const lire=l=>l.map(a=>({...a,Type:texte(a.Type),Debut:isoDay(a.Debut),Fin:isoDay(a.Fin),Motif:texte(a.MotifDerogation),Commentaire:texte(a.Commentaire),Destination:texte(a.Destination)}));
  const absences=()=>lire(S().pm.Absences||[]);
  const lisible=a=>a.PersonneUID===me()||agents().has(a.PersonneUID);
  const parametre=(cle,defaut)=>{const n=Number(((S().pm.Parametres||[]).find(r=>r.Cle===cle)||{}).Valeur);return n>0?n:defaut;};
@@ -62,7 +64,7 @@
    const attend=chefferie()?['En attente service','En attente chefferie']:['En attente service'];
    if(attend.includes(a.Statut))l.push(['approuver','Approuver'],['refuser','Refuser'],['retour','Demander une modification']);
    if(chefferie()&&a.Statut==='Annulation demandée')l.push(['annulation-oui','Accepter l’annulation'],['annulation-non','Maintenir l’absence']);
-   else if(R.confirmee(a)&&(chefferie()||a.Type===EXCEPTIONNELLE))l.push(['retirer','Annuler cette absence']);
+   else if(R.confirmee(a)&&(chefferie()||a.Type===EXCEPTIONNELLE||(a.Type===MISSION&&missionsDetaillees())))l.push(['retirer','Annuler cette absence']);
   }
   return l;
  }
@@ -130,7 +132,7 @@
  function fiche(a,nominatif,plein){
   const ac=actions(a),visibles=plein?2:aConfirmer(a)||a.Statut==='À modifier'?1:0,an=nominatif?R.anomalies({...a,Statut:'Validée'},contexte()):[],retour=texte(a.Decision)||texte(a.AvisService);
   return `<li><div class="dem"><p><strong>${nominatif?esc(H().personne(a.PersonneUID)):esc(a.Type)}</strong> ${etat(a)}</p><p>${nominatif?esc(a.Type)+' · ':''}${esc(periode(a))} · ${duree(a)}</p>
-   ${a.Commentaire?`<p class="muted pre">${esc(a.Commentaire)}</p>`:''}${an.length?alertes(an):!nominatif&&texte(a.Anomalies)&&R.active(a)?`<p class="muted pre">${esc(texte(a.Anomalies))}</p>`:''}${a.Motif?`<p class="muted pre">Motif de l’exception : ${esc(a.Motif)}</p>`:''}
+   ${a.Destination?`<p class="muted pre">${esc(a.Destination)}</p>`:''}${a.Commentaire?`<p class="muted pre">${esc(a.Commentaire)}</p>`:''}${an.length?alertes(an):!nominatif&&texte(a.Anomalies)&&R.active(a)?`<p class="muted pre">${esc(texte(a.Anomalies))}</p>`:''}${a.Motif?`<p class="muted pre">Motif de l’exception : ${esc(a.Motif)}</p>`:''}
    ${nominatif&&texte(a.AvisService)?`<p class="muted pre">Avis du service : ${esc(texte(a.AvisService))}</p>`:''}${!nominatif&&retour&&['À modifier','Refusée','Validée'].includes(a.Statut)?`<blockquote class="pre">${esc(retour)}</blockquote>`:''}</div>
    <div class="dem-a">${ac.slice(0,visibles).map(([k,t],i)=>btn(k,a,t,i||!plein?'secondary':'')).join('')}${ac.length>visibles?H().menu(ac.slice(visibles).map(([k,t])=>`<button type="button" data-conge="${k}" data-id="${a.id}">${t}</button>`),'Autres actions : '+a.Type+' '+periode(a)):''}</div></li>`;
  }
@@ -173,10 +175,12 @@
  const premierOuvre=j=>{let x=j>=aujourdhui()?j:aujourdhui();while(!R.ouvre(x))x=R.plus(x,1);return x;};
  /* modif : remplacement d'un télétravail enregistré ({a, l : demandes remplacées, suite : récurrence}). Les anciennes dates sont annulées, les nouvelles créées. */
  function formulaire(a,jour,modif){
-  const e=E(),x=a||(modif&&modif.a)||{Type:'Congé annuel',Debut:jour||premierOuvre(vue.mois+'-01'),Fin:'',DebutPeriode:'Matin',FinPeriode:'Après-midi'},ag=[...agents()].filter(u=>u!==me()),sel=(n,l,c)=>`<select name="${n}">${e.options(l,c)}</select>`;
+  const e=E(),x=a||(modif&&modif.a)||{Type:'Congé annuel',Debut:jour||premierOuvre(vue.mois+'-01'),Fin:'',DebutPeriode:'Matin',FinPeriode:'Après-midi'},ag=[...agents()].filter(u=>u!==me()),sel=(n,l,c)=>`<select name="${n}">${e.options(l,c)}</select>`,groupe=!a&&!modif&&ag.length>0&&missionsDetaillees();
   e.dlg(modif?(modif.suite?'Modifier la récurrence':modif.a.SerieUID?'Modifier cette date':'Modifier le télétravail'):a?'Modifier la demande':'Nouvelle demande',`${modif?`<p class="contexte">${modif.suite?`Remplace ${H().pl(modif.l.length,'date','dates')} à partir du ${esc(jourFr(modif.a.Debut,{weekday:'long',day:'numeric',month:'long'}))}. Les dates passées sont conservées.`:`Remplace le ${esc(jourFr(modif.a.Debut,{weekday:'long',day:'numeric',month:'long'}))}.${modif.a.SerieUID?' Les autres dates ne changent pas.':''}`}</p>`:''}${a&&(texte(a.Decision)||texte(a.AvisService))?`<p class="contexte pre">${esc(texte(a.Decision)||texte(a.AvisService))}</p>`:''}
    ${e.field('Type *',a||modif?`<input value="${esc(x.Type)}" disabled>`:sel('Type',Object.keys(R.TYPES),x.Type))}
    ${!a&&!modif&&ag.length?e.field('Pour',`<select name="Pour">${e.options([[me(),'Moi-même'],...ag.map(u=>[u,H().personne(u)]).sort((p,q)=>p[1].localeCompare(q[1],'fr'))],me())}</select>`):''}
+   ${missionsDetaillees()&&!modif?e.field('Destination et objet',`<input name="Destination" maxlength="250" value="${esc(x.Destination||'')}">`,'Facultatif. Visible de l’agent et de ses valideurs.'):''}
+   ${groupe?`<fieldset class="choix cols" id="cg-qui"><legend>Participants</legend>${[[me(),'Moi-même'],...ag.map(u=>[u,H().personne(u)]).sort((p,q)=>p[1].localeCompare(q[1],'fr'))].map(([u,n],i)=>`<label><input type="checkbox" name="Participants" value="${esc(u)}" ${i?'':'checked'}><span>${esc(n)}</span></label>`).join('')}</fieldset>`:''}
    <div class="ed-grid">${e.field('Du *',`<input type="date" name="Debut" value="${x.Debut}">`)}${e.field('À partir du',sel('DebutPeriode',[['Matin','matin'],['Après-midi','début d’après-midi']],x.DebutPeriode))}
    ${e.field('Au *',`<input type="date" name="Fin" value="${x.Fin||x.Debut}">`)}${e.field('Jusqu’à',sel('FinPeriode',[['Après-midi','la fin de journée'],['Matin','la mi-journée']],x.FinPeriode))}</div>
    ${a||(modif&&!modif.suite&&modif.a.SerieUID)?'':e.field('Répéter chaque semaine jusqu’au',`<input type="date" name="Repeter" value="${modif&&modif.suite?modif.l.map(y=>y.Fin).sort().pop():''}">`,modif&&modif.suite?'':'Facultatif, pour un télétravail régulier.')}
@@ -189,14 +193,16 @@
   const maj=ev=>{
    if(ev&&ev.target.name==='Debut'&&(f.elements.Fin.value===fin||f.elements.Fin.value<f.elements.Debut.value)){f.elements.Fin.value=f.elements.Debut.value;}
    fin=f.elements.Debut.value;
-   const type=typeDe(f,a,modif),exc=type===EXCEPTIONNELLE;montre('Pour',exc);montre('Repeter',type==='Télétravail');montre('Commentaire',!exc);
-   const l=saisie(f,a,modif),d=l[0],an=l.flatMap(y=>y.an),n=l.reduce((s,y)=>s+R.jours(y.d),0);
+   const type=typeDe(f,a,modif),exc=type===EXCEPTIONNELLE;montre('Pour',exc);montre('Repeter',type==='Télétravail');montre('Commentaire',!exc);montre('Destination',type===MISSION);if($('#cg-qui'))$('#cg-qui').hidden=type!==MISSION;
+   const l=saisie(f,a,modif),d=l[0],an=l.flatMap(y=>y.an),gens=new Set(l.map(y=>y.d.PersonneUID)).size,n=l.reduce((s,y)=>s+R.jours(y.d),0)/(gens||1);
    montre('MotifDerogation',an.length>0&&!chefferie());
-   $('#cg-bilan').innerHTML=!d||!n?'<p class="contexte">Aucun jour ouvré sur cette période.</p>':`<p class="contexte"><strong>${R.nb(n)} jour${n>1?'s':''} ouvré${n>1?'s':''}</strong> · ${suite(l)}</p>${exc?'<p class="muted">N’indiquez aucun motif médical : seule la mention « Absence exceptionnelle » est enregistrée.</p>':''}${alertes(an)}${d&&n&&type!=='Télétravail'?window.PortailPassation.rappel(d.d.PersonneUID,d.d.Debut,l[l.length-1].d.Fin):''}`;
+   $('#cg-bilan').innerHTML=type===MISSION&&!l.length&&!participants(f).length?'<p class="contexte">Choisissez au moins un participant.</p>':!d||!n?'<p class="contexte">Aucun jour ouvré sur cette période.</p>':`<p class="contexte"><strong>${R.nb(n)} jour${n>1?'s':''} ouvré${n>1?'s':''}${gens>1?' · '+gens+' participants':''}</strong> · ${suite(l)}</p>${exc?'<p class="muted">N’indiquez aucun motif médical : seule la mention « Absence exceptionnelle » est enregistrée.</p>':''}${alertes(an)}${d&&n&&gens===1&&type!=='Télétravail'?window.PortailPassation.rappel(d.d.PersonneUID,d.d.Debut,l[l.length-1].d.Fin):''}`;
   };
   f.addEventListener('input',maj);maj();
   f.onsubmit=ev=>{ev.preventDefault();envoyer(f,a,modif);};
  }
+ /* Personnes concernées par une mission extérieure ; hors déclaration groupée, le compte lui-même. */
+ const participants=f=>f.querySelector('#cg-qui')?[...f.querySelectorAll('[name=Participants]:checked')].map(x=>x.value):[me()];
  const typeDe=(f,a,modif)=>a?a.Type:modif?modif.a.Type:f.elements.Type.value;
  function deplacer(a,suite){
   const l=suite?absences().filter(x=>x.SerieUID===a.SerieUID&&x.PersonneUID===me()&&R.active(x)&&x.Debut>=a.Debut&&x.Fin>=aujourdhui()):[a];
@@ -211,6 +217,8 @@
   const d={UID:a?a.UID:'',PersonneUID:(exc&&f.elements.Pour&&f.elements.Pour.value)||me(),Type,Debut:f.elements.Debut.value,Fin:f.elements.Fin.value,DebutPeriode:f.elements.DebutPeriode.value,FinPeriode:f.elements.FinPeriode.value};
   if(!d.Debut||!d.Fin||d.Fin<d.Debut)return [];
   const t=R.TYPES[Type],ctx=contexte(l);
+  /* Une mission extérieure, déjà autorisée par ailleurs, est enregistrée sans circuit : une ligne par participant. */
+  if(Type===MISSION&&!a)return participants(f).map(u=>({d:{...d,PersonneUID:u},an:[],statut:'Validée'}));
   const rep=Type==='Télétravail'?v('Repeter'):'',occ=R.repetitions(d,rep);
   return (occ.length>1?R.libres(occ,l):occ).map(x=>{const an=R.anomalies({...x,Statut:'En attente'},ctx);return {d:x,an,statut:(t.circuit||an.length)?circuit():'Validée'};});
  }
@@ -224,16 +232,16 @@
    if(a){const cur=frais.find(x=>x.id===a.id);if(!cur||cur.Statut!=='À modifier')return e.err('Cette demande a changé entre-temps. Fermez, puis actualisez les données.');}
    if(modif&&modif.l.some(x=>{const c=frais.find(y=>y.id===x.id);return !c||c.Statut!==x.Statut;}))return e.err('Ces dates ont changé entre-temps. Fermez, puis actualisez les données.');
    if(modif&&f.elements.Debut.value<aujourdhui())return e.err('La nouvelle date est déjà passée.');
-   const l=saisie(f,a,modif,frais),retires=new Set(modif?modif.l.map(x=>x.id):[]),gardes=frais.filter(x=>!retires.has(x.id));if(!l.length||!l.some(x=>R.jours(x.d)))return e.err('Aucun jour ouvré sur cette période.');
-   if(l.length>60)return e.err('Limitez la répétition à une année.');
-   if(R.jours(l[0].d)>5&&l.length>1)return e.err('Une demande répétée ne peut pas dépasser une semaine.');
-   if(l.length===1)for(const x of l){const c=R.chevauche(x.d,gardes);if(c)return e.err('Cette période recouvre déjà une demande : '+c.Type+' '+periode(c)+'.');}
-   for(let i=1;i<l.length;i++)if(l[i].d.Debut<=l[i-1].d.Fin)return e.err('Les occurrences se recouvrent : raccourcissez la période.');
+   const l=saisie(f,a,modif,frais),retires=new Set(modif?modif.l.map(x=>x.id):[]),gardes=frais.filter(x=>!retires.has(x.id)),mission=!a&&!modif&&f.elements.Type.value===MISSION;if(mission&&!participants(f).length)return e.err('Choisissez au moins un participant.');if(!l.length||!l.some(x=>R.jours(x.d)))return e.err('Aucun jour ouvré sur cette période.');
+   if(!mission&&l.length>60)return e.err('Limitez la répétition à une année.');
+   if(!mission&&R.jours(l[0].d)>5&&l.length>1)return e.err('Une demande répétée ne peut pas dépasser une semaine.');
+   if(l.length===1||mission)for(const x of l){const c=R.chevauche(x.d,gardes);if(c)return e.err((x.d.PersonneUID===me()?'':H().personne(x.d.PersonneUID)+' : ')+(x.d.PersonneUID===me()?'Cette':'cette')+' période recouvre déjà une demande : '+c.Type+' '+periode(c)+'.');}
+   if(!mission)for(let i=1;i<l.length;i++)if(l[i].d.Debut<=l[i-1].d.Fin)return e.err('Les occurrences se recouvrent : raccourcissez la période.');
    const an=l.some(x=>x.an.length),motif=e.val(f,'MotifDerogation');
    if(an&&!motif&&!chefferie()){f.elements.MotifDerogation.closest('label').hidden=false;return e.err('Précisez le motif de l’exception.');}
-   const now=e.nowIso(),serie=modif&&modif.a.SerieUID?modif.a.SerieUID:l.length>1?e.stamp('SA:'):'',exc=(a?a.Type:l[0].d.Type)===EXCEPTIONNELLE,commun=x=>({Debut:e.dateOut(x.d.Debut),DebutPeriode:x.d.DebutPeriode,Fin:e.dateOut(x.d.Fin),FinPeriode:x.d.FinPeriode,Statut:x.statut,Commentaire:exc?'':e.val(f,'Commentaire'),MotifDerogation:x.an.length?motif:'',Anomalies:x.an.map(y=>y.texte).join('\n')});
+   const now=e.nowIso(),serie=modif&&modif.a.SerieUID?modif.a.SerieUID:l.length>1&&!mission?e.stamp('SA:'):'',exc=(a?a.Type:l[0].d.Type)===EXCEPTIONNELLE,commun=x=>({Debut:e.dateOut(x.d.Debut),DebutPeriode:x.d.DebutPeriode,Fin:e.dateOut(x.d.Fin),FinPeriode:x.d.FinPeriode,Statut:x.statut,Commentaire:exc?'':e.val(f,'Commentaire'),MotifDerogation:x.an.length?motif:'',Anomalies:x.an.map(y=>y.texte).join('\n'),...(f.elements.Destination&&(a?a.Type:l[0].d.Type)===MISSION?{Destination:e.val(f,'Destination')}:{})});
    bouton.disabled=false;
-   await e.apply(a?[['UpdateRecord','Absences',a.id,commun(l[0])]]:[...(modif?modif.l.map(x=>['UpdateRecord','Absences',x.id,{Statut:'Annulée'}]):[]),...l.map(x=>['AddRecord','Absences',null,{UID:e.stamp('ABS:')+'-'+x.d.Debut.slice(5),PersonneUID:x.d.PersonneUID,CreeParUID:me(),CreeLe:now,SerieUID:serie,Type:x.d.Type,...commun(x)}])],modif?(l.every(x=>x.statut==='Validée')?'Télétravail modifié.':'Modification envoyée pour validation.'):l.every(x=>x.statut==='Validée')?'Absence enregistrée.':'Demande envoyée.');
+   await e.apply(a?[['UpdateRecord','Absences',a.id,commun(l[0])]]:[...(modif?modif.l.map(x=>['UpdateRecord','Absences',x.id,{Statut:'Annulée'}]):[]),...l.map((x,i)=>['AddRecord','Absences',null,{UID:e.stamp('ABS:')+'-'+x.d.Debut.slice(5)+(mission&&l.length>1?'-'+(i+1):''),PersonneUID:x.d.PersonneUID,CreeParUID:me(),CreeLe:now,SerieUID:serie,Type:x.d.Type,...commun(x)}])],modif?(l.every(x=>x.statut==='Validée')?'Télétravail modifié.':'Modification envoyée pour validation.'):mission&&l.length>1?'Mission enregistrée pour '+l.length+' participants.':l.every(x=>x.statut==='Validée')?'Absence enregistrée.':'Demande envoyée.');
   }catch(x){e.err('Envoi impossible : '+(x.message||x));}finally{bouton.disabled=false;}
  }
 
@@ -264,7 +272,7 @@
  }
  function detail(a){
   const ac=actions(a),qui=(u,le,t)=>u?`<p class="muted pre">${esc(H().personne(u))}, le ${H().dFr(le)}${t?' : '+esc(t):''}</p>`:'';
-  openDialog(a.Type,`<p><strong>${esc(H().personne(a.PersonneUID))}</strong> ${etat(a)}</p><p>${esc(periode(a))} · ${duree(a)}</p>${a.Commentaire?`<p class="pre">${esc(a.Commentaire)}</p>`:''}${texte(a.Anomalies)?`<p class="muted pre">${esc(texte(a.Anomalies))}</p>`:''}${a.Motif?`<p class="contexte pre">Motif de l’exception : ${esc(a.Motif)}</p>`:''}
+  openDialog(a.Type,`<p><strong>${esc(H().personne(a.PersonneUID))}</strong> ${etat(a)}</p><p>${esc(periode(a))} · ${duree(a)}</p>${a.Destination?`<p class="pre">${esc(a.Destination)}</p>`:''}${a.Commentaire?`<p class="pre">${esc(a.Commentaire)}</p>`:''}${texte(a.Anomalies)?`<p class="muted pre">${esc(texte(a.Anomalies))}</p>`:''}${a.Motif?`<p class="contexte pre">Motif de l’exception : ${esc(a.Motif)}</p>`:''}
    ${qui(texte(a.AvisServiceParUID),a.AvisServiceLe,texte(a.AvisService))}${qui(texte(a.DecisionParUID),a.DecisionLe,texte(a.Decision))}<div class="actions">${ac.map(([k,t],i)=>`<button type="button" class="${i?'secondary':''}" data-conge="${k}" data-id="${a.id}">${t}</button>`).join('')}</div>`);
  }
  function droitsForm(uid){
