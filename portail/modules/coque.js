@@ -2,7 +2,7 @@
    les onglets historiques (directory, organisation, updates) deviennent des sous-rubriques de l'Annuaire. */
 (function(){
  'use strict';
- const SECTION={home:'home',projets:'travaux',missions:'travaux',charge:'travaux',decisions:'travaux',apps:'apps',plan:'plan',planning:'planning',directory:'annuaire',organisation:'annuaire',updates:'annuaire'};
+ const SECTION={home:'home',projets:'travaux',missions:'travaux',charge:'travaux',decisions:'travaux',documents:'travaux',apps:'apps',plan:'plan',planning:'planning',directory:'annuaire',organisation:'annuaire',updates:'annuaire'};
  const SUB=[['directory','Annuaire'],['organisation','Organisation'],['updates','Actualisation']];
  const gere=()=>window.PortailTravaux.helpers.gereAnnuaire();
  /* Écriture dans l'annuaire réservée à ses gestionnaires ; Grist applique la même règle. */
@@ -57,7 +57,7 @@
  /* Navigation : retour à l'écran d'origine, à la même hauteur ; un nouvel écran s'ouvre en haut de page. */
  const nav={pile:[],vue:null,retour:null};
  const S=()=>window.PortailTravaux.state,cle=v=>v.tab+(v.sel?v.sel.t+v.sel.id:'');
- const NOMS={home:'Accueil',plan:'Plan d’action',planning:'Planning',projets:'Projets',missions:'Missions',charge:'Charge',decisions:'Décisions'};
+ const NOMS={home:'Accueil',plan:'Plan d’action',planning:'Planning',projets:'Projets',missions:'Missions',charge:'Charge',decisions:'Décisions',documents:'Documents'};
  window.PortailNav={
   label(){const v=nav.pile[nav.pile.length-1];if(!v)return tab==='projets'?'Projets':'Missions';if(!v.sel)return NOMS[v.tab]||'Retour';const l=S().pm[v.sel.t==='P'?'Projets':'Missions'].find(x=>x.id===v.sel.id);return l?(l.Titre||l.Intitule):'Retour';},
   back(){const v=nav.pile.pop();nav.retour=v?v.y:0;if(v){tab=v.tab;S().sel=v.sel;}else S().sel=null;render();}

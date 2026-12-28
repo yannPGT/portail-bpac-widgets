@@ -162,8 +162,8 @@
   return `<div class="tablewrap"><table class="rtable rows travaux"><thead><tr><th>Mission</th><th>État</th><th>Avancement</th><th>Échéance</th><th>Responsable</th></tr></thead><tbody>${ms.map(m=>{const p=byUid('Projets',m.ProjetUID);return `<tr><td><button class="linklike strong" data-pm-mission="${m.id}">${esc(m.Intitule)}</button><small>${esc(ref(m,'M'))}${withProject?' · '+(p?esc(p.Titre):'Mission ponctuelle'):''}</small></td><td>${etat(m)}</td><td>${miniM(m)}</td><td>${dFr(m.EcheanceCourante)}</td><td>${esc(personne(m.ResponsableUID))}<small>${esc(entite(m.EntitePiloteUID))}</small></td></tr>`;}).join('')}</tbody></table></div>`;
  }
  function head(){
-  const nP=state.pm.Projets.length,nM=state.pm.Missions.length,charge=tab==='charge',decisions=tab==='decisions',mis=tab!=='projets',peutCharge=window.PortailCharge.visible();
-  return `<div class="page-head"><h2>Travaux</h2><div class="seg" role="group" aria-label="Affichage"><button type="button" data-pm-view="missions" aria-pressed="${mis&&!charge&&!decisions}">Missions <small>${nM}</small></button><button type="button" data-pm-view="projets" aria-pressed="${!mis}">Projets <small>${nP}</small></button>${peutCharge?`<button type="button" data-pm-view="charge" aria-pressed="${charge}">Charge</button>`:''}${window.PortailDecisions.visible()?`<button type="button" data-pm-view="decisions" aria-pressed="${decisions}">Décisions <small>${window.PortailDecisions.nombre()}</small></button>`:''}</div>${canCreate()?`<button type="button" class="push" data-ed="${mis?'new-mission':'new-projet'}">${mis?'+ Nouvelle mission':'+ Nouveau projet'}</button>`:''}</div>${state.error?`<div class="notice" role="alert">${esc(state.error)}</div>`:''}`;
+  const nP=state.pm.Projets.length,nM=state.pm.Missions.length,charge=tab==='charge',decisions=tab==='decisions',documents=tab==='documents',mis=tab!=='projets',peutCharge=window.PortailCharge.visible();
+  return `<div class="page-head"><h2>Travaux</h2><div class="seg" role="group" aria-label="Affichage"><button type="button" data-pm-view="missions" aria-pressed="${mis&&!charge&&!decisions&&!documents}">Missions <small>${nM}</small></button><button type="button" data-pm-view="projets" aria-pressed="${!mis}">Projets <small>${nP}</small></button>${peutCharge?`<button type="button" data-pm-view="charge" aria-pressed="${charge}">Charge</button>`:''}${window.PortailDecisions.visible()?`<button type="button" data-pm-view="decisions" aria-pressed="${decisions}">Décisions <small>${window.PortailDecisions.nombre()}</small></button>`:''}${window.PortailDocuments.visible()?`<button type="button" data-pm-view="documents" aria-pressed="${documents}">Documents <small>${window.PortailDocuments.nombre()}</small></button>`:''}</div>${canCreate()?`<button type="button" class="push" data-ed="${mis?'new-mission':'new-projet'}">${mis?'+ Nouvelle mission':'+ Nouveau projet'}</button>`:''}</div>${state.error?`<div class="notice" role="alert">${esc(state.error)}</div>`:''}`;
  }
  const FILTRES_M={q:'',statut:'',scope:'tous',vue:'ouvertes',projet:'',service:'',personne:'',role:'',priorite:'',du:'',au:''},FILTRES_P={q:'',statut:'',scope:'tous',service:'',priorite:''};
  const filtre=(f,base)=>Object.keys(base).some(k=>f[k]!==base[k]);
@@ -288,7 +288,7 @@
   ${liste('Missions liées',liens.map(l=>l.MissionSourceUID===m.UID?lienM(l.MissionCibleUID,l.Type==='Dépendance'?'Conditionne':l.Type):lienM(l.MissionSourceUID,l.Type==='Dépendance'?'Dépend de':l.Type)))}${window.PortailJalons.panel(m)}${window.PortailJalons.partenaires(m)}${liste('Accès ajoutés',acc.map(accesTxt))}
   </aside></div>`;
  }
- function reset(){Object.assign(state.m,FILTRES_M);Object.assign(state.p,FILTRES_P);state.plus=false;window.PortailDecisions.reset();}
+ function reset(){Object.assign(state.m,FILTRES_M);Object.assign(state.p,FILTRES_P);state.plus=false;window.PortailDecisions.reset();window.PortailDocuments.reset();}
  function refocus(id){const e=$(id);if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}}
  function bind(){
   const go=fn=>()=>{fn();render();};
@@ -315,8 +315,8 @@
   let html;
   if(state.sel&&state.sel.t==='P'&&byId('Projets',state.sel.id))html=projetFiche(byId('Projets',state.sel.id));
   else if(state.sel&&state.sel.t==='M'&&byId('Missions',state.sel.id))html=missionFiche(byId('Missions',state.sel.id));
-  else{if((tab==='charge'&&!window.PortailCharge.visible())||(tab==='decisions'&&!window.PortailDecisions.visible()))tab='missions';html=tab==='projets'?projetsView():tab==='charge'?head()+window.PortailCharge.view():tab==='decisions'?head()+window.PortailDecisions.view():missionsView();}
-  $('#view').innerHTML=html;bind();window.PortailDecisions.bind();window.PortailGantt.scrollToToday($('#view'));
+  else{if((tab==='charge'&&!window.PortailCharge.visible())||(tab==='decisions'&&!window.PortailDecisions.visible())||(tab==='documents'&&!window.PortailDocuments.visible()))tab='missions';html=tab==='projets'?projetsView():tab==='charge'?head()+window.PortailCharge.view():tab==='decisions'?head()+window.PortailDecisions.view():tab==='documents'?head()+window.PortailDocuments.view():missionsView();}
+  $('#view').innerHTML=html;bind();window.PortailDecisions.bind();window.PortailDocuments.bind();window.PortailGantt.scrollToToday($('#view'));
  }
  const baseLoad=load;
  load=async function(){await baseLoad();try{await loadPM();}catch(e){state.error='Lecture des projets et missions impossible : '+(e.message||e);state.ready=true;}};

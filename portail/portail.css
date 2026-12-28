@@ -626,3 +626,5 @@ nav.sub{margin-bottom:16px}
 @media(max-width:600px){.page-head .seg{width:100%}.page-head .seg button{flex:1 1 auto;padding:9px 4px;font-size:14px}.decisions td:first-child{width:auto}}
 .prevision h3{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.prev-l{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px 28px}.prev-s h4{margin:0 0 6px}.prev-s .alertes{margin:0 0 6px}
 @media print{body.print-planning .prevision{display:none}}
+.bibliotheque td:first-child{width:42%;overflow-wrap:anywhere}.bib-espace{font-size:14px;padding:6px 0}
+@media(max-width:600px){.page-head .seg{flex-wrap:wrap}.bibliotheque td:first-child{width:auto}}
