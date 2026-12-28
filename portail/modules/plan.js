@@ -6,7 +6,8 @@
  const BUREAU='E:DGSCGC:BPAC',TABLE='PlanActions',ABANDON='Abandonnée';
  const LO='Ligne d’opération',CD='Condition décisive',EC='Effet concourant';
  const CHILD={[LO]:CD,[CD]:EC},PREFIX={[LO]:'LO ',[CD]:'CD '};
- const SEUIL_MOYEN=40,SEUIL_BON=80;
+ /* Écart toléré, en points, entre le temps écoulé et la progression (choix de Yannick, 28/12/2026). */
+ const RETARD_TOLERE=20;
 
  /* ---------- Logique pure ---------- */
  const mean=l=>l.length?Math.round(l.reduce((a,b)=>a+b,0)/l.length):null;
@@ -24,7 +25,14 @@
   return mean(all.filter(a=>a.RattachementUID===node.UID&&live_(a)).map(a=>value(a,all)??0));
  }
  const planValue=(roots,all)=>mean(roots.filter(live_).map(r=>value(r,all)??0));
- const level=p=>p===null?'none':p<SEUIL_MOYEN?'low':p<SEUIL_BON?'mid':'high';
+ /* Voyant : progression comparée au temps écoulé. Une échéance dépassée est toujours en retard ; avant le début de la période, le voyant reste neutre. */
+ function level(p,ecoule,{echu=false,avenir=false}={}){
+  if(echu)return 'low';
+  if(p===null)return 'none';
+  if(p>=100)return 'high';
+  if(avenir)return 'soon';
+  return p>=ecoule?'high':ecoule-p<=RETARD_TOLERE?'mid':'low';
+ }
  /* Un élément de service est rattaché s'il l'est lui-même ou par l'un de ses supérieurs. */
  function linkedToBureau(node,all){
   for(let n=node,i=0;n&&i<5;n=all.find(a=>a.UID===n.ParentUID),i++)if(n.RattachementUID)return true;
@@ -37,9 +45,10 @@
   const m=String(p||'').match(/(\d{4})(?:\D+(\d{4}))?/),y=m?Number(m[1]):new Date().getFullYear();
   return [y,m?Number(m[2]||y):y+2];
  }
- /* Part de la période déjà écoulée, en années civiles entières : un repère de lecture, sans effet sur les voyants. */
- function elapsed(p,jour){
-  const [d,f]=periodYears(p),a=Date.UTC(d,0,1),z=Date.UTC(f+1,0,1),t=Date.parse(jour+'T00:00:00Z');
+ /* Part de temps écoulée depuis le 1er janvier de la première année, jusqu'à l'échéance si elle est connue, sinon jusqu'à la fin de la période. */
+ function elapsed(p,jour,echeance){
+  const [d,f]=periodYears(p),a=Date.UTC(d,0,1),z=echeance?Date.parse(echeance+'T00:00:00Z')+86400000:Date.UTC(f+1,0,1),t=Date.parse(jour+'T00:00:00Z');
+  if(z<=a)return t<a?0:100;
   return Math.round(100*Math.min(1,Math.max(0,(t-a)/(z-a))));
  }
  function periodRead(f){
@@ -79,8 +88,11 @@
   return mean([...ps.map(p=>H().avancement(p).pct),...missionsDe(a).filter(m=>!uids.includes(m.ProjetUID)).map(m=>H().avM(m))]);
  }
 
- const LIGHT={none:'non renseignée',low:'faible',mid:'en progrès',high:'acquise'};
- const light=(p,cls)=>{const l=level(p);return `<span class="pa-light ${cls||''}" title="Progression ${LIGHT[l]}"><i class="pa-${l}" aria-hidden="true"></i><b>${p===null?'—':p+'&nbsp;%'}</b><span class="sr">, ${LIGHT[l]}</span></span>`;};
+ const LIGHT={none:'non renseignée',soon:'période à venir',low:'en retard',mid:'en léger retard',high:'conforme au temps écoulé'};
+ function light(p,periode,cls,a){
+  const jour=H().jourCourant(),e=elapsed(periode,jour,a&&a.Niveau===EC?isoDay(a.Echeance):''),l=level(p,e,{echu:!!a&&late(a),avenir:Number(jour.slice(0,4))<periodYears(periode)[0]});
+  return `<span class="pa-light ${cls||''}" title="Progression ${LIGHT[l]} · temps écoulé : ${e} %"><i class="pa-${l==='soon'?'none':l}" aria-hidden="true"></i><b>${p===null?'—':p+'&nbsp;%'}</b><span class="sr">, ${LIGHT[l]}</span></span>`;
+ }
  const btn=(act,a,t)=>`<button type="button" class="linklike" data-pa="${act}" data-id="${a.id}">${t}</button>`;
  function extras(a){
   const all=actions(),parts=[];
@@ -110,10 +122,10 @@
  const etat=a=>(a.Statut===ABANDON?' '+H().tag('Abandonnée','tag-wait'):'')+(late(a)?' '+H().tag('En retard','tag-late'):'');
  const detail=(t,v)=>v?`<small>${t} : ${esc(v)}</small>`:'';
  function rowGroup(a){
-  return `<tr class="pa-row-${a.Niveau===LO?'lo':'cd'}"><th scope="row" colspan="3"><small class="pa-niv">${esc(a.Niveau)}</small>${esc(label(a))}${etat(a)}${extras(a)}</th><td class="pa-p">${light(value(a,actions()))}</td><td class="pa-act">${actionsCell(a)}</td></tr>`;
+  return `<tr class="pa-row-${a.Niveau===LO?'lo':'cd'}"><th scope="row" colspan="3"><small class="pa-niv">${esc(a.Niveau)}</small>${esc(label(a))}${etat(a)}${extras(a)}</th><td class="pa-p">${light(value(a,actions()),a.Periode,'',a)}</td><td class="pa-act">${actionsCell(a)}</td></tr>`;
  }
  function rowEffect(a){
-  return `<tr class="pa-row-ec"><td class="pa-t"><span class="pa-n">${esc(a.Numero||'')}</span><div>${esc(a.Titre)}${etat(a)}${detail('Indicateur',a.Indicateurs)}${detail('Commentaire',a.Commentaires)}${extras(a).replace(/^<br>/,'')}</div></td><td>${esc(a.ResponsableUID?H().personne(a.ResponsableUID):'—')}${a.Contributeurs?`<small>avec ${esc(a.Contributeurs)}</small>`:''}</td><td>${H().dFr(a.Echeance)}</td><td class="pa-p">${light(value(a,actions()))}</td><td class="pa-act">${actionsCell(a)}</td></tr>`;
+  return `<tr class="pa-row-ec"><td class="pa-t"><span class="pa-n">${esc(a.Numero||'')}</span><div>${esc(a.Titre)}${etat(a)}${detail('Indicateur',a.Indicateurs)}${detail('Commentaire',a.Commentaires)}${extras(a).replace(/^<br>/,'')}</div></td><td>${esc(a.ResponsableUID?H().personne(a.ResponsableUID):'—')}${a.Contributeurs?`<small>avec ${esc(a.Contributeurs)}</small>`:''}</td><td>${H().dFr(a.Echeance)}</td><td class="pa-p">${light(value(a,actions()),a.Periode,'',a)}</td><td class="pa-act">${actionsCell(a)}</td></tr>`;
  }
  /* Les éléments dont le supérieur manque restent visibles à la racine. */
  function rows(a){return (a.Niveau===EC?rowEffect(a):rowGroup(a))+childrenOf(a).map(rows).join('');}
@@ -131,8 +143,8 @@
   const chip=u=>`<button type="button" class="chip" data-pa-entite="${esc(u)}" aria-pressed="${view.entite===u}">${esc(nom(u))}</button>`;
   host.innerHTML=head+`<div class="filters">${periods.length?`<label>Période <select id="pa-period">${periods.map(p=>`<option ${p===view.periode?'selected':''}>${esc(p)}</option>`).join('')}</select></label>`:''}<div class="chips" role="group" aria-label="Niveau">${[BUREAU,...services()].map(chip).join('')}</div></div>
       ${orphans?`<div class="notice" role="status">${H().pl(orphans,'condition décisive reste','conditions décisives restent')} à rattacher à un objectif du bureau.</div>`:''}
-   ${roots.length?`<section class="panel"><div class="pa-head"><h3>Plan ${esc(nom(view.entite))} ${esc(view.periode)}</h3>${light(planValue(roots,all),'pa-big')}<span class="pa-temps">Temps écoulé : ${elapsed(view.periode,H().jourCourant())}&nbsp;%</span>${canEdit(view.entite)?`<span class="push h3-actions"><button type="button" class="secondary btn-s" data-pa="new">+ Ligne d’opération</button>${H().menu(['<button type="button" data-pa="periode">Modifier la période</button>'])}</span>`:''}</div><div class="tablewrap"><table class="pa-table"><thead><tr><th>Intitulé</th><th>Responsable</th><th>Échéance</th><th>Progression</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${roots.map(rows).join('')}</tbody></table></div></section>`:`<div class="vide"><p>Aucun plan pour ce niveau${view.periode?' sur '+esc(view.periode):''}.</p>${canEdit(view.entite)?'<button type="button" class="secondary" data-guide="start">Construire pas à pas</button>':''}</div>`}
-   ${guide?guide.help:''}<p class="resume">Voyants : rouge sous ${SEUIL_MOYEN}&nbsp;%, orange de ${SEUIL_MOYEN} à ${SEUIL_BON-1}&nbsp;%, vert à partir de ${SEUIL_BON}&nbsp;%.</p>`;
+   ${roots.length?`<section class="panel"><div class="pa-head"><h3>Plan ${esc(nom(view.entite))} ${esc(view.periode)}</h3>${light(planValue(roots,all),view.periode,'pa-big')}<span class="pa-temps">Temps écoulé : ${elapsed(view.periode,H().jourCourant())}&nbsp;%</span>${canEdit(view.entite)?`<span class="push h3-actions"><button type="button" class="secondary btn-s" data-pa="new">+ Ligne d’opération</button>${H().menu(['<button type="button" data-pa="periode">Modifier la période</button>'])}</span>`:''}</div><div class="tablewrap"><table class="pa-table"><thead><tr><th>Intitulé</th><th>Responsable</th><th>Échéance</th><th>Progression</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${roots.map(rows).join('')}</tbody></table></div></section>`:`<div class="vide"><p>Aucun plan pour ce niveau${view.periode?' sur '+esc(view.periode):''}.</p>${canEdit(view.entite)?'<button type="button" class="secondary" data-guide="start">Construire pas à pas</button>':''}</div>`}
+   ${guide?guide.help:''}<p class="resume">Voyants, par rapport au temps écoulé : vert si la progression le suit, orange jusqu’à ${RETARD_TOLERE} points de retard, rouge au-delà ou si l’échéance est dépassée. Gris avant le début de la période ou sans progression. Un effet daté est comparé à sa propre échéance.</p>`;
   const y=$('#pa-period');if(y)y.onchange=()=>{view.periode=y.value;render();};
  }
 
