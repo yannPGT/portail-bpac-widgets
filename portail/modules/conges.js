@@ -252,17 +252,26 @@
   return E().apply([['UpdateRecord','Absences',a.id,champs]],message);
  }
  const signe=texteAvis=>chefferie()?{DecisionParUID:me(),DecisionLe:E().nowIso(),Decision:texteAvis}:{AvisServiceParUID:me(),AvisServiceLe:E().nowIso(),AvisService:texteAvis};
+ const anomaliesDe=(a,l)=>R.anomalies({...a,Statut:'Validée'},contexte(l));
  function decider(a,choix){
-  const e=E(),oui=choix==='approuver',an=oui?R.anomalies({...a,Statut:'Validée'},contexte()):[],sans=an.length>0&&!a.Motif,moi=membresActifs().find(p=>p.uid===a.PersonneUID),cs=new Set(R.creneaux(a));
+  const e=E(),oui=choix==='approuver',an=oui?anomaliesDe(a,absences()):[],vues=new Set(an.map(x=>x.texte)),sans=an.length>0&&!a.Motif,moi=membresActifs().find(p=>p.uid===a.PersonneUID),cs=new Set(R.creneaux(a));
   const autres=oui&&moi?absences().filter(x=>x.id!==a.id&&R.enAttente(x)&&!R.estTT(x)&&(membresActifs().find(p=>p.uid===x.PersonneUID)||{}).ent===moi.ent&&R.creneaux(x).some(c=>cs.has(c))):[];
   const statut={approuver:chefferie()?'Validée':'En attente chefferie',refuser:'Refusée',retour:'À modifier'}[choix],obligatoire=!oui||(sans&&chefferie());
-  e.dlg({approuver:'Approuver la demande',refuser:'Refuser la demande',retour:'Demander une modification'}[choix],`<p><strong>${esc(H().personne(a.PersonneUID))}</strong><br>${esc(a.Type)} · ${esc(periode(a))} · ${duree(a)}</p>${alertes(an)}${a.Motif?`<p class="contexte pre">Motif de l’exception : ${esc(a.Motif)}</p>`:''}
+  e.dlg({approuver:'Approuver la demande',refuser:'Refuser la demande',retour:'Demander une modification'}[choix],`<p><strong>${esc(H().personne(a.PersonneUID))}</strong><br>${esc(a.Type)} · ${esc(periode(a))} · ${duree(a)}</p><div id="cg-alertes" role="status">${alertes(an)}</div>${a.Motif?`<p class="contexte pre">Motif de l’exception : ${esc(a.Motif)}</p>`:''}
    ${oui&&!R.estTT(a)?window.PortailPassation.rappel(a.PersonneUID,a.Debut,a.Fin):''}
    ${autres.length?`<p class="muted">${H().pl(autres.length,'autre demande du service est','autres demandes du service sont')} en attente sur cette période : ${autres.map(x=>esc(H().personne(x.PersonneUID))).join(', ')}.</p>`:''}
    ${e.field(oui?'Observations'+(obligatoire?' *':''):choix==='retour'?'Modification attendue *':'Motif du refus *',e.area('Avis',''),oui&&obligatoire?'Cette exception n’a pas été motivée lors de la demande : justifiez-la.':'')}`);
   $('#ed-form button[type=submit]').textContent={approuver:chefferie()?'Valider définitivement':'Transmettre à la chefferie',refuser:'Refuser',retour:'Renvoyer'}[choix];
   $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const t=e.val(ev.target,'Avis');e.err('');if(obligatoire&&!t)return e.err('Ce champ est obligatoire.');
-   await changer(a,{Statut:statut,...signe(t)},{approuver:chefferie()?'Demande validée.':'Demande transmise à la chefferie.',refuser:'Demande refusée.',retour:'Demande renvoyée à l’agent.'}[choix]);};
+   /* La situation a pu changer depuis l'ouverture : elle est relue, et toute alerte nouvelle est montrée avant de poursuivre. */
+   if(oui){
+    const l=anomaliesDe(a,lire(await e.freshAll('Absences')));
+    if(l.some(x=>!vues.has(x.texte))){l.forEach(x=>vues.add(x.texte));$('#cg-alertes').innerHTML=alertes(l);return e.err('La situation du service a changé depuis l’ouverture de cette demande. Relisez les alertes ci-dessus, puis confirmez votre décision.');}
+    if(l.length&&chefferie()&&!a.Motif&&!t)return e.err('Justifiez l’exception dans les observations.');
+   }
+   const fait=await changer(a,{Statut:statut,...signe(t)},{approuver:chefferie()?'Demande validée.':'Demande transmise à la chefferie.',refuser:'Demande refusée.',retour:'Demande renvoyée à l’agent.'}[choix]);
+   /* Deux validations simultanées ne se voient pas l'une l'autre avant l'écriture : la situation enregistrée est contrôlée après coup. */
+   if(fait&&oui&&chefferie()){const l=anomaliesDe(a,absences()).filter(x=>!vues.has(x.texte));if(l.length)openDialog('Permanence à revoir',`<p>Une autre validation a été enregistrée au même moment. La demande de <strong>${esc(H().personne(a.PersonneUID))}</strong> est validée, mais la situation du service n’est plus celle que vous avez examinée :</p>${alertes(l)}<p class="muted">Si nécessaire, annulez l’une des absences depuis le planning.</p>`);}};
  }
  async function annuler(a,serie){
   const direct=R.enAttente(a)||!(R.TYPES[a.Type]||{}).circuit||chefferie(),l=serie?absences().filter(x=>x.SerieUID===a.SerieUID&&x.PersonneUID===me()&&x.Debut>=a.Debut&&R.active(x)&&x.Statut!=='Annulation demandée'):[a];
