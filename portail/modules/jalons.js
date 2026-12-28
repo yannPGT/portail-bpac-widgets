@@ -46,23 +46,28 @@
  const rares=o=>editable(o)?[...(isMission(o)?[[`data-jalon="nouveau" ${attr(o)}`,'Ajouter un jalon'],[`data-jalon="partenaire" ${attr(o)}`,'Ajouter un partenaire']]:[])]:[];
 
  /* ---------- Réattribution groupée ---------- */
- /* Travaux ouverts dont la personne est responsable et que le compte peut réattribuer. */
- const aReattribuer=uid=>[...S().pm.Missions.filter(m=>m.ResponsableUID===uid&&!H().closed(m)&&H().canMG(m)),...S().pm.Projets.filter(p=>p.ResponsableUID===uid&&!clos(p)&&H().canPG(p))];
- function reattribuer(){
-  const e=E(),h=H(),noms=new Map(e.persons().map(p=>[p[0],p])),de=[...new Set([...S().pm.Missions,...S().pm.Projets].map(o=>o.ResponsableUID).filter(Boolean))].filter(u=>aReattribuer(u).length).map(u=>[u,h.personne(u)]).sort((a,b)=>a[1].localeCompare(b[1],'fr'));
-  if(!de.length)return say('Aucun travail que vous puissiez réattribuer.');
-  e.dlg('Réattribuer des travaux',`<p class="muted">Départ, absence longue ou nouvelle répartition : le responsable change, le reste de la fiche est conservé.</p><div class="ed-grid">${e.field('De',`<select name="De">${e.options(de,de[0][0])}</select>`)}${e.field('À *',`<select name="A">${e.options([...noms.values()],'','— Choisir —')}</select>`)}</div><fieldset class="choix"><legend>Travaux concernés</legend><div id="rea-l"></div></fieldset><p id="rea-n" class="muted" role="status"></p>${e.field('Motif *','<input name="Motif" placeholder="Ex. : départ de l’agent">')}`);
+ const ROLES={ResponsableUID:'Responsable',SuperviseurUID:'Superviseur',ValideurUID:'Valideur'};
+ /* Travaux ouverts où la personne tient ce rôle à titre propre et que le compte peut réattribuer ; un rôle hérité du projet se change sur le projet. */
+ const aReattribuer=(uid,role='ResponsableUID')=>[...S().pm.Missions.filter(m=>m[role]===uid&&!H().closed(m)&&H().canMG(m)),...S().pm.Projets.filter(p=>p[role]===uid&&!clos(p)&&H().canPG(p))];
+ const titulaires=role=>[...new Set([...S().pm.Missions,...S().pm.Projets].map(o=>o[role]).filter(Boolean))].filter(u=>aReattribuer(u,role).length).map(u=>[u,H().personne(u)]).sort((a,b)=>a[1].localeCompare(b[1],'fr'));
+ /* Un valideur également responsable ne peut se valider lui-même : le circuit de validation disparaît, ce qui doit être su avant. */
+ const sansCircuit=(l,role,a)=>role==='SuperviseurUID'||!a?0:l.filter(o=>(role==='ValideurUID'?o.ResponsableUID:isMission(o)?H().valUid(o):o.ValideurUID)===a).length;
+ /* « choix » présélectionne une personne et un rôle ; « ensuite » s'exécute après l'enregistrement. */
+ function reattribuer(choix={},ensuite){
+  const e=E(),h=H(),role0=choix.role||Object.keys(ROLES).find(k=>titulaires(k).length);
+  if(!role0||!titulaires(role0).length)return say('Aucun travail que vous puissiez réattribuer.');
+  e.dlg('Réattribuer des travaux',`<p class="muted">Départ, absence longue ou nouvelle répartition : le rôle change de titulaire, le reste de la fiche est conservé.</p>${e.field('Rôle',`<select name="Role">${e.options(Object.entries(ROLES).filter(([k])=>titulaires(k).length),role0)}</select>`)}<div class="ed-grid">${e.field('De','<select name="De"></select>')}${e.field('À *',`<select name="A">${e.options(e.persons(),'','— Choisir —')}</select>`)}</div><fieldset class="choix"><legend>Travaux concernés</legend><div id="rea-l"></div></fieldset><p id="rea-n" class="muted" role="status"></p>${e.field('Motif *','<input name="Motif" placeholder="Ex. : départ de l’agent">')}`);
   const f=$('#ed-form');f.querySelector('[type=submit]').textContent='Réattribuer';
-  const cles=()=>[...f.querySelectorAll('[name=O]:checked')].map(x=>x.value),trouve=k=>{const [t,id]=k.split('|');return {t,o:S().pm[t].find(x=>x.id===Number(id))};};
-  const liste=()=>{$('#rea-l').innerHTML=aReattribuer(f.elements.De.value).map(o=>`<label><input type="checkbox" name="O" value="${table(o)}|${o.id}" checked><span>${esc(o.Intitule||o.Titre)} <small>${isMission(o)?h.dFr(o.EcheanceCourante):'Projet'}</small></span></label>`).join('');};
-  /* Le valideur devenu responsable ne peut se valider lui-même : le circuit de validation disparaît, ce qui doit être su avant. */
-  const bilan=()=>{const a=f.elements.A.value,l=cles().map(k=>trouve(k).o),v=a?l.filter(o=>(isMission(o)?h.valUid(o):o.ValideurUID)===a).length:0;$('#rea-n').textContent=h.pl(l.length,'travail sélectionné.','travaux sélectionnés.')+(v?' Attention : cette personne est aussi le valideur de '+h.pl(v,'travail, qui n’aura','travaux, qui n’auront')+' plus de validation distincte.':'');};
-  f.elements.De.addEventListener('change',()=>{liste();bilan();});f.addEventListener('change',bilan);liste();bilan();
-  f.onsubmit=async ev=>{ev.preventDefault();const de0=f.elements.De.value,a=e.val(f,'A'),motif=e.val(f,'Motif'),l=cles().map(trouve);e.err('');
+  const role=()=>f.elements.Role.value,cles=()=>[...f.querySelectorAll('[name=O]:checked')].map(x=>x.value),trouve=k=>{const [t,id]=k.split('|');return {t,o:S().pm[t].find(x=>x.id===Number(id))};};
+  const personnes=voulu=>{const l=titulaires(role());f.elements.De.innerHTML=e.options(l,l.some(x=>x[0]===voulu)?voulu:l[0][0]);};
+  const liste=()=>{$('#rea-l').innerHTML=aReattribuer(f.elements.De.value,role()).map(o=>`<label><input type="checkbox" name="O" value="${table(o)}|${o.id}" checked><span>${esc(o.Intitule||o.Titre)} <small>${isMission(o)?h.dFr(o.EcheanceCourante):'Projet'}</small></span></label>`).join('');};
+  const bilan=()=>{const l=cles().map(k=>trouve(k).o),v=sansCircuit(l,role(),f.elements.A.value);$('#rea-n').textContent=h.pl(l.length,'travail sélectionné.','travaux sélectionnés.')+(v?` Attention : cette personne est aussi ${role()==='ValideurUID'?'responsable':'le valideur'} de ${h.pl(v,'travail, qui n’aura','travaux, qui n’auront')} plus de validation distincte.`:'');};
+  f.elements.Role.addEventListener('change',()=>{personnes(f.elements.De.value);liste();});f.elements.De.addEventListener('change',liste);f.addEventListener('change',bilan);personnes(choix.de);liste();bilan();
+  f.onsubmit=async ev=>{ev.preventDefault();const champ=role(),de0=f.elements.De.value,a=e.val(f,'A'),motif=e.val(f,'Motif'),l=cles().map(trouve);e.err('');
    if(!a)return e.err('Choisissez la personne qui reprend les travaux.');if(a===de0)return e.err('Choisissez une autre personne.');if(!l.length)return e.err('Sélectionnez au moins un travail.');if(!motif)return e.err('Précisez le motif.');
    for(const t of new Set(l.map(x=>x.t))){const frais=await e.freshAll(t);if(l.some(x=>{const c=x.t===t&&frais.find(r=>r.id===x.o.id);return x.t===t&&(!c||String(c.Version||1)!==String(x.o.Version||1));}))return e.err('Un de ces travaux a changé entre-temps. Fermez, puis actualisez les données.');}
    const now=e.nowIso();
-   await e.apply(l.flatMap(({t,o})=>[['UpdateRecord',t,o.id,{ResponsableUID:a,ModifieLe:now,Version:Number(o.Version||1)+1}],e.journal(t,o.UID,o.id,'Modification',{ResponsableUID:[de0,a,motif]})]),h.pl(l.length,'travail réattribué.','travaux réattribués.'));};
+   if(await e.apply(l.flatMap(({t,o})=>[['UpdateRecord',t,o.id,{[champ]:a,ModifieLe:now,Version:Number(o.Version||1)+1}],e.journal(t,o.UID,o.id,'Modification',{[champ]:[de0,a,motif]})]),h.pl(l.length,'travail réattribué.','travaux réattribués.'))&&ensuite)ensuite();};
  }
  if(typeof document!=='undefined')document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-jalon]');if(!b)return;const k=b.dataset.jalon,id=Number(b.dataset.id);
@@ -72,5 +77,5 @@
    return m&&confirm('Retirer '+H().personne(x.PersonneUID)+' des partenaires ?')&&E().apply([['RemoveRecord','MissionsPartenaires',x.id],E().journal('Missions',m.UID,m.id,'Partenaire retiré',{Objet:H().personne(x.PersonneUID)})],'Partenaire retiré.');}
   const j=S().pm.Jalons.find(x=>x.id===id);if(j)return gesteJalon(j,k);
  });
- window.PortailJalons={panel,partenaires,rares,aReattribuer};
+ window.PortailJalons={panel,partenaires,rares,aReattribuer,reattribuer};
 })();

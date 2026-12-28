@@ -250,5 +250,5 @@
 
  const api={periodFields,periodRead,PERIOD_ERR,BUREAU,view,actions,nom,label,byNumero,services,canEdit,nextNumber,bureauTargets,projetsDe,missionsDe};
 
- window.PortailPlan={api,resumePlan,resume:ent=>available()?resumePlan(ent,H().today().getFullYear(),actions()):null,periodLabel,periodYears,elapsed,LO,CD,EC,mean,value,planValue,level,linkedToBureau,view:render_,available,linkable,options,nameOf};
+ window.PortailPlan={api,effetsOuverts:()=>actions().filter(a=>a.Niveau===EC&&live_(a)&&(value(a,actions())??0)<100),resumePlan,resume:ent=>available()?resumePlan(ent,H().today().getFullYear(),actions()):null,periodLabel,periodYears,elapsed,LO,CD,EC,mean,value,planValue,level,linkedToBureau,view:render_,available,linkable,options,nameOf};
 })();
