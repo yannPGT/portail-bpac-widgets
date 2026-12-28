@@ -281,9 +281,9 @@
  }
 
  /* Dépôt d'un fichier dans le document Grist (pièce jointe) : API REST du document avec jeton d'accès du widget. */
- async function deposer(file){
+ async function deposer(file,nom=file.name){
   if(!live)return ['L',9999];
-  const t=await grist.docApi.getAccessToken({readOnly:false}),fd=new FormData();fd.append('upload',file,file.name);
+  const t=await grist.docApi.getAccessToken({readOnly:false}),fd=new FormData();fd.append('upload',file,nom);
   /* Sans cet en-tête, Grist rejette les envois de formulaire venant d'un autre site et le navigateur ne montre que « Failed to fetch ». */
   const envoi={method:'POST',body:fd,headers:{'X-Requested-With':'XMLHttpRequest'}};
   const r=await fetch(`${t.baseUrl}/attachments?auth=${encodeURIComponent(t.token)}`,envoi).catch(()=>{throw new Error('le serveur Grist n’a pas accepté l’envoi');});
@@ -377,7 +377,7 @@
  /* Services d'écriture partagés avec le circuit de validation (T4). */
  async function freshAll(t){return live?C.rows(await grist.docApi.fetchTable(t)):S.pm[t];}
  async function write(actions){if(live){await grist.docApi.applyUserActions(actions);await H.relire(actions);}else demoApply(actions);}
- window.PortailEdition={options,persons,missionForm,projetForm,dlg,apply,write,journal,field,area,val,err,stamp,nowIso,freshAll,dateOut,afficheNote};
+ window.PortailEdition={options,persons,missionForm,projetForm,dlg,apply,write,journal,field,area,val,err,stamp,nowIso,freshAll,dateOut,afficheNote,deposer,telecharger,MAX_FICHIER};
  document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-ed]');if(!b)return;
   const id=Number(b.dataset.id),m=id&&S.pm.Missions.find(x=>x.id===id),p=id&&S.pm.Projets.find(x=>x.id===id);
