@@ -89,6 +89,8 @@
    const t=`${r.d} sur ${r.n}, minimum ${r.min}${sans?' ; ni chef ni adjoint disponible':''}`;
    return `<td class="${bas||sans?'bas':''}" title="${esc(t)}">${bas||sans?'<span aria-hidden="true">!</span>':''}${r.d}<span class="sr"> : ${esc(t)}</span></td>`;}).join('')}</tr>`;
  }
+ /* Prévision : services dont le compte valide les absences, dans la limite du filtre affiché. */
+ const prevision=(gs,l,seuil)=>{const ag=agents(),ent=(membresActifs().find(p=>p.uid===me())||{}).ent,m=gs.filter(g=>chefferie()||(g.ent===ent&&g.l.some(p=>ag.has(p.uid))));return valideur()&&m.length?window.PortailPrevision.panel(m,l,seuil,aujourdhui()):'';};
  function planning(){
   const l=absences(),tous=membresActifs(),jours=R.joursDuMois(vue.mois),mois=jourFr(vue.mois+'-15',{month:'long',year:'numeric'});
   const visibles=l.filter(a=>R.confirmee(a)||(R.active(a)&&lisible(a))),toutes=R.situation([...visibles.filter(R.enAttente),...visibles.filter(R.confirmee)]),conf=R.situation(l.filter(R.confirmee)),gs=services(tous),seuil=parametre('SeuilPermanence',50);
@@ -97,6 +99,7 @@
   const montre=gs.filter(g=>!vue.service||g.ent===vue.service);
   return `<div class="bar mois"><div class="nav-mois"><button type="button" class="secondary" data-conge="mois" data-n="-1" aria-label="Mois précédent">‹</button><h3 aria-live="polite">${esc(mois.charAt(0).toUpperCase()+mois.slice(1))}</h3><button type="button" class="secondary" data-conge="mois" data-n="1" aria-label="Mois suivant">›</button>${vue.mois!==aujourdhui().slice(0,7)?'<button type="button" class="linklike" data-conge="mois" data-n="0">Aujourd’hui</button>':''}</div>
    <select id="cg-service" aria-label="Service affiché"><option value="">Tout le bureau</option>${gs.map(g=>`<option value="${esc(g.ent)}" ${g.ent===vue.service?'selected':''}>${esc(g.titre)}</option>`).join('')}</select></div>
+  ${prevision(montre,l,seuil)}
   <section class="panel"><div class="plan-abs" tabindex="0" role="region" aria-label="Planning de ${esc(mois)}"><table class="planning"><thead><tr><th scope="col">Personne</th>${jours.map(j=>`<th scope="col" class="${R.ferie(j)?'fer':R.weekend(j)?'we':''}${j===aujourdhui()?' auj':''}"><small>${jourFr(j,{weekday:'narrow'})}</small>${Number(j.slice(8))}</th>`).join('')}</tr></thead>
    ${montre.map(g=>`<tbody><tr class="groupe"><th scope="rowgroup" colspan="${jours.length+1}"><span>${esc(g.titre)}</span></th></tr>${g.l.map(p=>`<tr${p.uid===me()?' class="moi"':''}><th scope="row">${esc(p.nom)}</th>${jours.map(j=>cellule(p,j,toutes)).join('')}</tr>`).join('')}${ligneDispo(g,jours,conf,seuil)}</tbody>`).join('')}</table></div>
    <ul class="legende"><li><span class="cj tt">TT</span> Télétravail</li><li><span class="cj abs">ABS</span> Absent</li><li><span class="cj mis">MIS</span> Mission, formation (FOR)</li><li><span class="cj abs att">CA</span> En attente</li><li><b class="cle-bas">!2</b> Sous le minimum, ou ni chef ni adjoint</li></ul></section>`;
