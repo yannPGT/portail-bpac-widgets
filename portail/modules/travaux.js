@@ -4,7 +4,7 @@
  'use strict';
  const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique','Parametres','Applications','Absences','DroitsConges','Messages','AlertesLues','DossiersAgents','CoordonneesAgents','DocumentsAgents'];
  const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
- const state={missing:new Set(),pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
+ const state={missing:new Set(),colonnes:{},pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
   me:{options:[],uid:'',error:'',loaded:false},
   m:{q:'',statut:'',scope:'tous',vue:'ouvertes',projet:'',service:'',personne:'',role:'',priorite:'',du:'',au:'',pres:'liste'},p:{q:'',statut:'',scope:'tous',service:'',priorite:'',pres:'liste'}};
  const fmtDay=new Intl.DateTimeFormat('fr-CA',{timeZone:TZ});
@@ -95,7 +95,7 @@
   if(!live){seedDemo();state.pm=Object.fromEntries(PM_TABLES.map(t=>[t,structuredClone((window.DEMO_PM||{})[t]||[])]));}
   else{
    const next={};
-   await Promise.all(cibles.map(async t=>{try{next[t]=C.rows(await grist.docApi.fetchTable(t));}catch(e){next[t]=[];state.missing.add(t);if(t==='Projets'||t==='Missions')state.error='Table '+t+' inaccessible : '+(e.message||e);}}));
+   await Promise.all(cibles.map(async t=>{try{const lu=await grist.docApi.fetchTable(t);state.colonnes[t]=Object.keys(lu);next[t]=C.rows(lu);}catch(e){next[t]=[];state.missing.add(t);if(t==='Projets'||t==='Missions')state.error='Table '+t+' inaccessible : '+(e.message||e);}}));
    state.pm={...state.pm,...next};if(!tables)state.luLe=new Date();
   }
   await loadMe();state.ready=true;

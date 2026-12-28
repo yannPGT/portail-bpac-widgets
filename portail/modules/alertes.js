@@ -50,9 +50,9 @@
  function compose(){
   if(!S().ready||!me())return null;
   const a=window.PortailDashboard.aTraiter().decisions,abs=window.PortailConges.attentes();
-  return {decisions:a.filter(x=>x.motif!=='Avis reçu'),absences:abs,nouveautes:recentes(),echeances:echeances()};
+  return {decisions:a.filter(x=>x.motif!=='Avis reçu'),absences:abs,nouveautes:recentes(),echeances:echeances(),cartes:window.PortailPersonnel.alertesCartes()};
  }
- const total=c=>c.decisions.length+c.absences.length+c.nouveautes.length;
+ const total=c=>c.decisions.length+c.absences.length+c.nouveautes.length+c.cartes.filter(x=>x.aTraiter).length;
 
  /* ---------- Affichage ---------- */
  const ouvre=o=>`data-alerte="ouvrir" data-t="${isMission(o)?'M':'P'}" data-id="${o.id}"`;
@@ -60,9 +60,10 @@
  const groupe=(t,l,rendu)=>l.length?`<section class="al-g"><h3>${t} <small>${l.length}</small></h3><ul class="plist">${l.slice(0,MAX_LIGNES).map(x=>`<li>${rendu(x)}</li>`).join('')}</ul>${l.length>MAX_LIGNES?`<p class="muted">Les ${MAX_LIGNES} premières sur ${l.length} sont affichées.</p>`:''}</section>`:'';
  const extrait=t=>{const s=String(t||'').replace(/\s+/g,' ').trim();return s.length>140?s.slice(0,139)+'…':s;};
  function contenu(c){
-  const h=H(),n=total(c)+c.echeances.length;
+  const h=H(),n=total(c)+c.echeances.length+c.cartes.length;
   return `${n?'':'<p class="empty">Rien n’attend votre attention.</p>'}
    ${groupe('À traiter',[...c.decisions,...c.absences],x=>x.o?`${titre(x.o)} ${h.tag(x.motif,x.cls)}`:`<button type="button" class="linklike" data-conge="ouvrir" data-k="${x.k}">${esc(x.t)}</button> ${h.tag(x.motif,'tag-run')}`)}
+   ${groupe('Cartes agent à renouveler',c.cartes,x=>`<button type="button" class="linklike" ${x.moi?'data-perso="rubrique" data-r="mafiche"':`data-perso="fiche" data-uid="${esc(x.uid)}"`}>${x.moi?'Ma carte agent':esc(h.personne(x.uid))}</button> ${x.echu?h.tag('Expirée','tag-late'):''} ${x.demande?h.tag('Renouvellement en cours','tag-run'):''} <small>${x.echu?'depuis le':'expire le'} ${h.dFr(x.date)}${x.demande?', demande du '+h.dFr(x.demande):''}</small>`)}
    ${groupe('Nouveautés',c.nouveautes,x=>`<p><strong>${esc(x.nom||h.personne(x.qui))}</strong> ${esc(x.texte)} <small>${h.dFr(x.le)}</small></p>${x.o?titre(x.o):'<button type="button" class="linklike" data-conge="ouvrir" data-k="mes">Mes demandes</button>'}${x.detail?`<p class="muted">${esc(extrait(x.detail))}</p>`:''}`)}
    ${groupe('Échéances proches ou dépassées',c.echeances,m=>`${titre(m)} ${h.retard(m)?h.tag('En retard','tag-late'):''} <small>${h.dFr(m.EcheanceCourante)}</small>`)}
    ${c.nouveautes.length&&memorise()?'<div class="actions"><button type="button" class="secondary" data-alerte="lu">Marquer les nouveautés comme lues</button></div>':''}`;
@@ -80,7 +81,7 @@
  if(typeof document!=='undefined'){
   document.addEventListener('click',ev=>{
    const b=ev.target.closest('[data-alerte]');
-   if(!b){if(ev.target.closest('.alertes-c [data-conge]'))$('#modal').close();return;}
+   if(!b){if(ev.target.closest('.alertes-c [data-conge],.alertes-c [data-perso]'))$('#modal').close();return;}
    if(b.dataset.alerte==='centre')return ouvrir();
    if(b.dataset.alerte==='lu')return marquer();
    $('#modal').close();S().sel={t:b.dataset.t,id:Number(b.dataset.id)};tab=b.dataset.t==='P'?'projets':'missions';render();
