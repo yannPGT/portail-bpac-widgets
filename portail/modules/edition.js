@@ -26,11 +26,13 @@
  const journal=(table,uid,id,action,diff)=>['AddRecord','Historique',null,{UID:stamp('H:'),Date:nowIso(),AuteurDeclare:H.personne(S.me.uid)||'Compte non relié',AuteurAutomatique:true,TableCible:table,Ligne:id||0,Action:action,Changements:JSON.stringify(diff),UIDCible:uid}];
  async function fresh(table,id){if(!live)return S.pm[table].find(r=>r.id===id);const rows=C.rows(await grist.docApi.fetchTable(table));return rows.find(r=>r.id===id);}
  function demoApply(actions){actions.forEach(([op,t,id,f])=>{const tbl=S.pm[t];if(!tbl)return;if(op==='AddRecord')tbl.push({id:Math.max(0,...tbl.map(r=>r.id))+1,...f});else if(op==='UpdateRecord')Object.assign(tbl.find(r=>r.id===id),f);else if(op==='RemoveRecord')tbl.splice(tbl.findIndex(r=>r.id===id),1);});}
+ /* En mode « Voir en tant que », le fichier est envoyé avec le compte du propriétaire et la ligne écrite avec le compte simulé : Grist refuse alors la pièce. */
+ const motifRefus=t=>/Cannot access attachment/i.test(t)?'Grist n’accepte pas le dépôt d’un fichier en mode « Voir en tant que ». Quittez ce mode, puis recommencez':t;
  async function apply(actions,msg){
   if(busy)return false;busy=true;document.querySelectorAll('#modal button').forEach(b=>b.disabled=true);
   try{if(live){await grist.docApi.applyUserActions(actions);await H.relire(actions);}else demoApply(actions);
    $('#modal').close();say((live?'':'Simulation : ')+msg);render();return true;}
-  catch(e){const refus='Enregistrement refusé : '+(e.message||e)+'. Aucune modification n’a été enregistrée.';if($('#modal').open)err(refus);else say(refus);return false;}
+  catch(e){const refus='Enregistrement refusé : '+motifRefus(String(e.message||e))+'. Aucune modification n’a été enregistrée.';if($('#modal').open)err(refus);else say(refus);return false;}
   finally{busy=false;document.querySelectorAll('#modal button').forEach(b=>b.disabled=false);}
  }
  const field=(label,html,help)=>`<label>${esc(label)}${html}${help?`<small>${esc(help)}</small>`:''}</label>`;
