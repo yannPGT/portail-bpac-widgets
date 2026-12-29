@@ -39,6 +39,10 @@
   if(c.enCours&&c.CarteDemandeLe>jour)return 'La date de la demande ne peut pas être postérieure à aujourd’hui.';
   return '';
  }
+ /* Numéros complets ou postes internes courts : seul le format est contrôlé. */
+ function erreurTelephone(x){
+  return !x||(/^\+?[\d ().-]{4,20}$/.test(x)&&x.replace(/\D/g,'').length>=4)?'':'Saisissez un seul numéro de téléphone, sans texte.';
+ }
  function erreurSituation(d){
   if(!d.Statut)return 'Choisissez un statut.';
   if(d.DateDebutContrat&&d.DateFinContrat&&d.DateFinContrat<d.DateDebutContrat)return 'La fin du contrat ne peut pas précéder son début.';
@@ -128,7 +132,8 @@
  function fiche(uid){
   const p=membre(uid),r=personne(uid),t=tient(uid),moi=uid===me(),dos=litDossier(uid),gd=gereDocs(uid),d=de('DossiersAgents',uid),c=de('CoordonneesAgents',uid),docs=table('DocumentsAgents').filter(x=>x.PersonneUID===uid).sort((a,b)=>isoDay(b.DateDocument).localeCompare(isoDay(a.DateDocument)));
   const at=`data-uid="${esc(uid)}"`,mod=(k,nom,oui)=>oui?bouton(k,'Modifier',`${at} aria-label="Modifier : ${nom}"`):'';
-  const parts=[rubrique('Affectation',mod('affectation','affectation',gere()),donnees([['Service',esc(p.service)],['Fonction',esc(p.fonction)],['Courriel professionnel',esc(r.Courriel)],['Téléphone professionnel',esc([r.Telephone,r.TelephonePortable].filter(Boolean).join(' · '))]]))];
+  const parts=[rubrique('Affectation',mod('affectation','affectation',gere()),donnees([['Service',esc(p.service)],['Fonction',esc(p.fonction)],['Courriel professionnel',esc(r.Courriel)]]))];
+  parts.push(rubrique('Téléphones professionnels',mod('telephones','téléphones professionnels',moi||gere()),donnees([['Bureau',esc(r.Telephone)],['Portable professionnel',esc(r.TelephonePortable)]])));
   if(dos&&presente('DossiersAgents'))parts.push(rubrique('Situation administrative',mod('situation','situation administrative',t),d?donnees([['Statut',esc(d.Statut)],['Corps ou grade',esc(d.Corps)],['Arrivée au bureau',jour(isoDay(d.DateArrivee))],...(d.Statut===TITULAIRE?[]:[['Début du contrat',jour(isoDay(d.DateDebutContrat))],['Fin du contrat',jour(isoDay(d.DateFinContrat))]]),['Quotité de travail',d.Quotite?esc(d.Quotite)+' %':'']])+suiviModif(d):'<p class="empty">À renseigner par la chefferie.</p>'));
   if(K().disponible()&&K().lisible({PersonneUID:uid}))parts.push(rubrique('Droits '+K().annee(),K().tientDroits()?bouton('droits','Modifier',`${at} aria-label="Modifier : droits annuels"`):'',donnees([...K().solde(uid).map(s=>[s.titre,s.q===null?'<span class="muted">Non renseigné</span>':`${enJours(s.q)}, dont ${K().nb(s.reste)} à poser`]),['Télétravail',enJours(K().maxTeletravail(uid))+' par semaine au plus']])+'<p class="muted maj">Suivi indicatif : l’application officielle fait foi.</p>'));
   if(dos&&avecCarte())parts.push(rubrique(moi?'Ma carte agent':'Carte agent',mod('carte','carte agent',t||moi),corpsCarte(c,moi)));
@@ -200,14 +205,25 @@
  const champFonction=x=>E().field('Fonction *',`<input name="Fonction" list="fonctions" maxlength="120" value="${esc(x||'')}"><datalist id="fonctions">${[...new Set([...FONCTIONS,...membres().map(p=>p.fonction).filter(Boolean)])].map(o=>`<option value="${esc(o)}"></option>`).join('')}</datalist>`,'« Chef… » et « Adjoint… » assurent l’encadrement ; « Alternant » et « Stagiaire » ne comptent pas dans la permanence.');
  function affectation(uid){
   const e=E(),p=personne(uid),nouveau=!p,ch=(n,t,req)=>e.field(t+(req?' *':''),`<input name="${n}" maxlength="200" value="${esc((p||{})[n]||'')}">`);
-  e.dlg(nouveau?'Ajouter un agent':'Modifier l’affectation',`<div class="ed-grid">${ch('Prenom','Prénom',true)}${ch('Nom','Nom',true)}${e.field('Service *',selService(p&&p.Entite))}${champFonction(p&&p.Fonction)}${ch('Courriel','Courriel professionnel')}${ch('Telephone','Téléphone professionnel')}</div><p class="muted">${nouveau?'Cet ajout n’ouvre aucun accès : le compte se crée dans la table Habilitations.':'Pour un chef de service ou un adjoint, le profil et le service du compte sont à mettre à jour dans la table Habilitations.'}</p>`);
+  e.dlg(nouveau?'Ajouter un agent':'Modifier l’affectation',`<div class="ed-grid">${ch('Prenom','Prénom',true)}${ch('Nom','Nom',true)}${e.field('Service *',selService(p&&p.Entite))}${champFonction(p&&p.Fonction)}${ch('Courriel','Courriel professionnel')}${nouveau?ch('Telephone','Téléphone de bureau')+ch('TelephonePortable','Portable professionnel'):''}</div><p class="muted">${nouveau?'Cet ajout n’ouvre aucun accès : le compte se crée dans la table Habilitations.':'Pour un chef de service ou un adjoint, le profil et le service du compte sont à mettre à jour dans la table Habilitations.'}</p>`);
   const f=$('#ed-form');
-  f.onsubmit=async ev=>{ev.preventDefault();e.err('');const b=Object.fromEntries(['Prenom','Nom','Fonction','Courriel','Telephone'].map(k=>[k,v(f,k)]));b.Entite=Number(v(f,'Entite'));
+  f.onsubmit=async ev=>{ev.preventDefault();e.err('');const b=Object.fromEntries(['Prenom','Nom','Fonction','Courriel',...(nouveau?['Telephone','TelephonePortable']:[])].map(k=>[k,v(f,k)]));b.Entite=Number(v(f,'Entite'));
    if(!b.Prenom||!b.Nom||!b.Entite||!b.Fonction)return e.err('Prénom, nom, service et fonction sont obligatoires.');
    if(C.emails(b.Courriel).some(a=>!C.valid(a)))return e.err('Cette adresse électronique n’est pas valide.');
    if(nouveau&&membres().some(m=>C.norm(m.nom)===C.norm(b.Nom+' '+b.Prenom)))return e.err('Un agent du bureau porte déjà ce nom.');
    if(!nouveau){for(const k of Object.keys(b))if((p[k]||'')===(b[k]||''))delete b[k];if(!Object.keys(b).length){$('#modal').close();return say('Aucune modification.');}}
    await ecrireAnnuaire('Personnes',p?p.id:0,nouveau?{...b,UID:'P:'+crypto.randomUUID(),Actif:true,Source:'Saisie BPAC'}:b,nouveau?'Ajout d’un agent':'Modification de l’affectation',nouveau?'Agent ajouté.':'Affectation enregistrée.');};
+ }
+ /* L'agent tient ses deux numéros : seules les colonnes modifiées sont écrites, pour que la règle Grist puisse se limiter à elles. */
+ function telephones(uid){
+  const e=E(),p=personne(uid);if(!p||!(uid===me()||gere()))return;
+  const ch=(n,t)=>e.field(t,`<input name="${n}" type="tel" maxlength="40" autocomplete="off" value="${esc(p[n]||'')}">`);
+  e.dlg('Téléphones professionnels',nomme(uid)+`<div class="ed-grid">${ch('Telephone','Bureau')}${ch('TelephonePortable','Portable professionnel')}</div><p class="muted">Numéros professionnels, visibles dans l’annuaire. Un numéro personnel se saisit dans « Coordonnées personnelles ».</p>`);
+  const f=$('#ed-form');
+  f.onsubmit=async ev=>{ev.preventDefault();e.err('');const b={};
+   for(const k of ['Telephone','TelephonePortable']){const x=v(f,k).trim();if(x===(p[k]||''))continue;const faux=erreurTelephone(x);if(faux)return e.err(faux);b[k]=x;}
+   if(!Object.keys(b).length){$('#modal').close();return say('Aucune modification.');}
+   await ecrireAnnuaire('Personnes',p.id,b,'Modification des téléphones professionnels','Téléphones enregistrés.');};
  }
  function serviceForm(id){
   const e=E(),s=id?fullData.Entites.find(x=>x.id===id):{},n=id?membres().filter(p=>p.ent===s.UID).length:0;
@@ -230,6 +246,7 @@
   if(k==='situation')return situation(uid);
   if(k==='coordonnees')return coordonnees(uid);
   if(k==='carte')return carteForm(uid);
+  if(k==='telephones')return telephones(uid);
   if(k==='droits')return K().droitsForm(uid);
   if(k==='document')return documentForm(uid,id);
   if(k==='telecharger'){const d=table('DocumentsAgents').find(x=>x.id===id);return d&&E().telecharger(d);}
@@ -238,5 +255,5 @@
   if(k==='affectation')return affectation(uid);
   if(k==='service')return serviceForm(id);
  });
- window.PortailPersonnel={view,disponible,echeances,plusMois,equipe,erreurSituation,erreurCarte,alertesCartes,nomDepot,fermer(){vue.fiche='';}};
+ window.PortailPersonnel={view,disponible,echeances,plusMois,equipe,erreurSituation,erreurCarte,erreurTelephone,alertesCartes,nomDepot,fermer(){vue.fiche='';}};
 })();
