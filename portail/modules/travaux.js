@@ -2,7 +2,7 @@
    Les droits sont portés par les règles d'accès Grist : le widget n'affiche que les lignes que Grist renvoie. */
 (function(){
  'use strict';
- const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique','Parametres','Applications','Absences','DroitsConges','Messages','AlertesLues','DossiersAgents','CoordonneesAgents','DocumentsAgents'];
+ const PM_TABLES=['Projets','ProjetsAcces','Missions','MissionsAcces','MissionsLiens','Jalons','MissionsPartenaires','Documents','NoteSections','NotePoints','Validations','PlanActions','Avis','Historique','Parametres','Applications','Absences','DroitsConges','Messages','AlertesLues','DossiersAgents','CoordonneesAgents','DocumentsAgents','FermeturesAcces'];
  const TZ='Europe/Paris',CLOSED=['Terminée','Annulée'],STATUTS_MISSION=['À engager','En cours','En attente interne','En attente externe','Suspendue','Terminée','Annulée'];
  const state={missing:new Set(),colonnes:{},pm:Object.fromEntries(PM_TABLES.map(t=>[t,[]])),ready:false,error:'',sel:null,
   me:{options:[],uid:'',error:'',loaded:false},
@@ -104,7 +104,7 @@
  }
  /* Une écriture courante ne change qu'un petit nombre de tables. Dès qu'elle peut modifier des droits de lecture
     (partage, visibilité, responsable, création, suppression), tout est relu. */
- const DERIVEES={Missions:['Projets','PlanActions'],Projets:['Missions','PlanActions'],Validations:['Missions','Projets']},SIMPLES=['Documents','NoteSections','NotePoints','Validations','Avis','Historique','Messages','AlertesLues','Jalons','MissionsPartenaires','Absences','DroitsConges','DossiersAgents','CoordonneesAgents','DocumentsAgents'],DROITS=['ResponsableUID','SuperviseurUID','ValideurUID','Visibilite','EntitePiloteUID','ProjetUID'];
+ const DERIVEES={Missions:['Projets','PlanActions'],Projets:['Missions','PlanActions'],Validations:['Missions','Projets']},SIMPLES=['Documents','NoteSections','NotePoints','Validations','Avis','Historique','Messages','AlertesLues','Jalons','MissionsPartenaires','Absences','DroitsConges','DossiersAgents','CoordonneesAgents','DocumentsAgents','FermeturesAcces'],DROITS=['ResponsableUID','SuperviseurUID','ValideurUID','Visibilite','EntitePiloteUID','ProjetUID'];
  function aRelire(actions){
   const l=new Set();
   for(const [op,t,,f] of actions){

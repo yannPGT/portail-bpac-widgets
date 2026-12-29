@@ -47,7 +47,8 @@
    ['Quand ma carte agent est-elle signalée ?','<p>Trois mois avant sa date de validité, à vous-même, à votre chef de service, à son adjoint et à la chefferie. Cochez « Renouvellement en cours » dès que la demande est faite.</p>'],
    ['Comment suivre les échéances de mes agents ?','<p>« Équipe » affiche les fins de contrat, les échéances de documents et les cartes agent à trois mois. Touchez un nom pour ouvrir la fiche.</p>','valide'],
    ['Comment ajouter un agent ou un service ?','<p>Dans « Équipe » : « + Ajouter un agent », ou le menu « ⋯ » pour un service. Cet ajout n’ouvre aucun accès ; le compte est créé par le gestionnaire du portail.</p>','gere'],
-   ['Comment préparer le départ d’un agent ?','<p>Dans « Équipe », menu « ⋯ », « Préparer un départ » dresse la liste de ce qui dépend encore de l’agent et prépare la demande de fermeture de son accès.</p>','chefferie']]],
+   ['Comment préparer le départ d’un agent ?','<p>Dans « Équipe », menu « ⋯ », « Départ et accès » dresse la liste de ce qui dépend encore de l’agent.</p>','chefferie'],
+   ['Comment fermer l’accès d’un agent ?','<ol><li>Ouvrez sa fiche depuis « Équipe », puis « Départ et accès ».</li><li>Choisissez une fermeture immédiate ou à la fin d’un jour donné.</li><li>Confirmez avec « Fermer l’accès ».</li></ol><p>L’agent ne consulte alors plus aucune donnée ; ses travaux et sa fiche sont conservés. « Rouvrir l’accès » annule la fermeture.</p>','chefferie']]],
   ['Annuaire et applications',['directory','organisation','updates','apps'],[
    ['Comment écrire à plusieurs services ?','<p>Dans l’annuaire, choisissez un territoire, puis « Courriel groupé ». Vérifiez les destinataires avant l’envoi depuis votre messagerie.</p>'],
    ['Une coordonnée est inexacte : que faire ?','<p>Corrigez la fiche depuis l’annuaire. « Actualisation » liste les services dont les coordonnées restent à confirmer.</p>','gere'],
