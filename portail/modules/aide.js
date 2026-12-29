@@ -51,6 +51,7 @@
    ['Comment fermer l’accès d’un agent ?','<ol><li>Ouvrez sa fiche depuis « Équipe », puis « Départ et accès ».</li><li>Choisissez une fermeture immédiate ou à la fin d’un jour donné.</li><li>Confirmez avec « Fermer l’accès ».</li></ol><p>L’agent ne consulte alors plus aucune donnée ; ses travaux et sa fiche sont conservés. « Rouvrir l’accès » annule la fermeture.</p>','chefferie']]],
   ['Annuaire et applications',['directory','organisation','updates','apps'],[
    ['Comment écrire à plusieurs services ?','<p>Dans l’annuaire, choisissez un territoire, puis « Courriel groupé ». Vérifiez les destinataires avant l’envoi depuis votre messagerie.</p>'],
+   ['Comment repérer les territoires sans contact ?','<p>Dans l’annuaire, le bloc « Couverture » indique la part des territoires renseignés. Touchez un indicateur : la liste ne montre plus que les territoires à compléter. « Tout afficher » rétablit la liste.</p>'],
    ['Une coordonnée est inexacte : que faire ?','<p>Corrigez la fiche depuis l’annuaire. « Actualisation » liste les services dont les coordonnées restent à confirmer.</p>','gere'],
    ['Une coordonnée est inexacte : à qui le signaler ?','<p>Signalez-la au gestionnaire de l’annuaire du bureau : lui seul peut la corriger.</p>','sansGestion'],
    ['Que contient « Applications » ?','<p>Les liens utiles au bureau et les outils de LaSuite numérique. Chaque lien s’ouvre dans un nouvel onglet.</p>']]]];

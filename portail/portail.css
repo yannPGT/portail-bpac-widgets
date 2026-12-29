@@ -651,3 +651,26 @@ dialog#visite{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;ma
 .visite-carte{position:absolute;width:min(380px,calc(100vw - 24px));background:#fff;border-radius:var(--radius);padding:18px 20px;box-shadow:0 6px 20px rgba(22,22,22,.25)}.visite-carte h2{font-size:19px;margin:0 0 6px}.visite-carte h2:focus{outline:0}.visite-carte p{margin:0 0 14px}.visite-carte .visite-n{margin:0 0 4px;font-size:13px;color:var(--muted)}.visite-carte .actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0}.visite-carte .linklike{margin-left:auto}
 @media(max-width:600px){.aide-t{flex-direction:column;align-items:stretch}}
 .tools .court{display:none;font-weight:700}@media(max-width:600px){.tools .long{display:none}.tools .court{display:inline}}
+/* Annuaire : couverture des contacts à gauche de la liste ; en bandeau au-dessus lorsque la largeur manque. */
+.directory.avec-couverture{display:grid;grid-template-columns:190px 260px minmax(0,1fr);align-items:start}
+.couverture{display:flex;flex-direction:column;gap:8px;min-width:0}
+.couverture h3,.couverture p{margin:0}.couverture p{font-size:13px}
+.couverture button{display:grid;gap:4px;text-align:left;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;font-weight:400;opacity:1}
+.couverture button:not(:disabled):hover{border-color:var(--blue);background:var(--tint)}
+.couverture button[aria-pressed=true]{border-color:var(--blue);background:var(--tint);box-shadow:inset 4px 0 0 var(--blue)}
+.couverture button:disabled{cursor:default}
+.couverture span{font-size:13px}.couverture strong{font-size:22px;line-height:1.1;color:var(--blue)}.couverture strong small{font-size:14px;font-weight:400}
+.couverture button>small{font-size:12px;color:var(--ink2)}
+.jauge{display:block;height:4px;border-radius:2px;background:#ddd;overflow:hidden}.jauge b{display:block;height:100%;background:var(--blue)}
+.sans-contact{display:block;font-size:12px;font-weight:400;color:var(--late)}
+.filtre-actif{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;margin:0;padding:10px 14px;font-size:13px;border-bottom:1px solid var(--line)}
+.territories .filtre-actif button{width:auto;padding:0;border:0}
+@media(max-width:1100px){
+ .directory.avec-couverture{grid-template-columns:260px minmax(0,1fr)}
+ .couverture{grid-column:1/-1;flex-flow:row wrap}.couverture button{flex:1 1 150px}
+ .couverture h3{flex:0 0 100%}.couverture p{display:none}
+}
+@media(max-width:700px){
+ .directory.avec-couverture{grid-template-columns:minmax(0,1fr)}
+ .couverture{flex-flow:row nowrap;overflow-x:auto;padding-bottom:4px}.couverture h3{display:none}.couverture button{flex:0 0 150px}
+}
