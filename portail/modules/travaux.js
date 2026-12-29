@@ -73,6 +73,8 @@
  const canCreate=()=>['Chefferie','Coordination',"Responsable d'entité",'Collaborateur'].includes(meOpt().profil);
  const supUid=m=>m.SuperviseurUID||(byUid('Projets',m.ProjetUID)||{}).SuperviseurUID||(byUid('Projets',m.ProjetUID)||{}).ResponsableUID||'';
  const valUid=m=>m.ValideurUID||(byUid('Projets',m.ProjetUID)||{}).ValideurUID||'';
+ /* Le responsable ne peut écarter le valideur désigné, propre ou hérité du projet ; la chefferie le peut. Même condition que la règle Grist. */
+ const valideurProtege=o=>!!state.me.uid&&o.ResponsableUID===state.me.uid&&!!valUid(o)&&meOpt().profil!=='Chefferie';
  const collabs=m=>state.pm.MissionsAcces.filter(a=>a.MissionUID===m.UID&&a.PersonneUID&&a.Droit==='Édition').map(a=>a.PersonneUID);
  const collabsP=p=>state.pm.ProjetsAcces.filter(a=>a.ProjetUID===p.UID&&a.PersonneUID&&a.Droit==='Édition').map(a=>a.PersonneUID);
  /* Rôles d'une personne sur une mission (responsable, superviseur, valideur, collaborateur, partenaire). */
@@ -320,5 +322,5 @@
  }
  const baseLoad=load;
  load=async function(){await baseLoad();try{await loadPM();}catch(e){state.error='Lecture des projets et missions impossible : '+(e.message||e);state.ready=true;}};
- window.PortailTravaux={filtrees:{missions:missionsFiltrees,projets:projetsFiltres},state,ensure,travauxView,reset,helpers:{aRelire,relire,pl,menu,sectionsDe,pointsDe,rolesDe,canM,canMG,canP,canPG,canShare,canCreate,gereAnnuaire,supUid,valUid,collabs,concernes,avM,meOpt,loadPM,retard,sansEch,closed,avancement,isMineM,isMineP,inService,isChef,myEntites,personne,entite,ref,dFr,jourDe,jourCourant,toDate,tag,statutTag,etat,missionsDe,byUid,compact,today,docsDe,docsProjet,docLink,collabsP,espaceService},STATUTS_MISSION};
+ window.PortailTravaux={filtrees:{missions:missionsFiltrees,projets:projetsFiltres},state,ensure,travauxView,reset,helpers:{valideurProtege,aRelire,relire,pl,menu,sectionsDe,pointsDe,rolesDe,canM,canMG,canP,canPG,canShare,canCreate,gereAnnuaire,supUid,valUid,collabs,concernes,avM,meOpt,loadPM,retard,sansEch,closed,avancement,isMineM,isMineP,inService,isChef,myEntites,personne,entite,ref,dFr,jourDe,jourCourant,toDate,tag,statutTag,etat,missionsDe,byUid,compact,today,docsDe,docsProjet,docLink,collabsP,espaceService},STATUTS_MISSION};
 })();

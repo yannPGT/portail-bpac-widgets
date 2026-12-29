@@ -58,7 +58,9 @@
  const alerteValidee=o=>{if(!o)return '';const c=window.PortailValidation.contexte(o);return c.state==='Validée'&&!c.closed?`<p class="contexte">${c.mis?'Mission validée':'Projet validé'} : modifier ${c.mis?'l’intitulé, les attendus ou le résultat':'le titre, les objectifs ou les attendus'} annule la validation.</p>`:'';};
 
  /* ---------- Mission ---------- */
+ const AIDE_VALIDEUR='Le responsable ne peut pas changer son valideur : adressez-vous au chef de service, au superviseur ou à la chefferie.';
  function missionForm(m,projetUid,effet){
+  const protege=!!m&&H.valideurProtege(m);
   const edit=!!m,gest=edit?H.canMG(m):true,chef=['Chefferie','Coordination'].includes(H.meOpt().profil),own=H.meOpt().profil==='Collaborateur'&&!edit;
   const projets=S.pm.Projets.filter(p=>H.canP(p)&&(!edit||!['Terminé','Archivé'].includes(p.Statut))).map(p=>[p.UID,H.ref(p,'P')+' · '+p.Titre]);
   const pu=edit?m.ProjetUID:(projetUid||'');const pr=S.pm.Projets.find(p=>p.UID===pu);
@@ -74,7 +76,7 @@
    ${field('Échéance',date('EcheanceCourante',x.EcheanceCourante))}${field('Projet',edit&&!rattachable?`<input value="${esc(pu?(pr?pr.Titre:pu):'Mission ponctuelle')}" disabled>`:sel('ProjetUID',projets,pu,'Mission ponctuelle (sans projet)'),rattachable?'Le rattachement est définitif. Les membres du projet accéderont à la mission, sauf visibilité « Restreint » ou « Chefferie ».':'')}</div>`+
    (edit?field('Motif du changement *',area('Motif',''),'Demandé pour un report d’échéance, une attente, une suspension, une annulation ou une réouverture.'):'')+
    plusOptions(field('Contexte',area('Contexte',x.Contexte))+planSel+
-   `<div class="ed-grid">${field('Début',date('DateDebut',x.DateDebut))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Celui du projet',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Celui du projet',!gest))}
+   `<div class="ed-grid">${field('Début',date('DateDebut',x.DateDebut))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Celui du projet',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Celui du projet',!gest||protege),protege?AIDE_VALIDEUR:'')}
    ${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite,undefined,!gest),gest?'':'Modifiable par le responsable ou le superviseur.')}${field('Origine',sel('Origine',ORIGINES,x.Origine))}
    ${window.PortailRecurrence.available()?field('Récurrence',sel('Recurrence',Object.keys(window.PortailRecurrence.PERIODS),x.Recurrence,'Aucune'),'La clôture lance l’occurrence suivante.')+field('Fin de la récurrence',date('RecurrenceFin',x.RecurrenceFin),'Vide : sans limite.'):''}</div>`),
    edit?'':'<button type="submit" name="demarrer" class="secondary">Créer et démarrer</button>'
@@ -198,7 +200,7 @@
  function projetForm(p,effet){
   const edit=!!p,gest=edit?H.canPG(p):true,chef=['Chefferie','Coordination'].includes(H.meOpt().profil);
   const x=p||{Type:'Projet annuel',Statut:'En cours',Priorite:'Normale',Visibilite:'Service',EntitePiloteUID:deLEffet(effet),ActionUID:effet?effet.UID:'',ResponsableUID:S.me.uid};
-  const fixedResp=!edit&&!chef;
+  const fixedResp=!edit&&!chef,protege=edit&&H.valideurProtege(p);
   const planSel=window.PortailPlan.linkable('Projets')?field('Plan d’action',`<select name="ActionUID">${window.PortailPlan.options(x.ActionUID)}</select>`,'Effet concourant que ce travail alimente.'):'';
   dlg(edit?'Modifier le projet':'Nouveau projet',
    alerteValidee(p)+(effet?`<p class="contexte">Alimente l’effet : <strong>${esc(window.PortailPlan.nameOf(effet.UID))}</strong></p>`:'')+
@@ -208,7 +210,7 @@
    `<div class="ed-grid">${field('Responsable *',sel('ResponsableUID',persons(),x.ResponsableUID,'',!gest||fixedResp))}${field('Service pilote *',sel('EntitePiloteUID',services(),x.EntitePiloteUID,'— Choisir —',!gest))}
    ${field('Début',date('DateDebut',x.DateDebut))}${field('Fin prévue',date('DateFin',x.DateFin),'Vide pour une activité permanente.')}</div>`+
    plusOptions(field('Contexte',area('Contexte',x.Contexte))+planSel+
-   `<div class="ed-grid">${field('Type',sel('Type',TYPES_P,x.Type))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Le responsable',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Aucun',!gest))}${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite,undefined,!gest),gest?'':'Modifiable par le responsable ou le superviseur.')}</div>`)
+   `<div class="ed-grid">${field('Type',sel('Type',TYPES_P,x.Type))}${field('Priorité',sel('Priorite',PRIORITES,x.Priorite))}${field('Superviseur',sel('SuperviseurUID',persons(),x.SuperviseurUID,'Le responsable',!gest))}${field('Valideur',sel('ValideurUID',persons(),x.ValideurUID,'Aucun',!gest||protege),protege?AIDE_VALIDEUR:'')}${field('Visibilité',sel('Visibilite',VISIBILITES,x.Visibilite,undefined,!gest),gest?'':'Modifiable par le responsable ou le superviseur.')}</div>`)
   );
   window.PortailDisponibilite.formulaire($('#ed-form'),{personne:'ResponsableUID',debut:'DateDebut',fin:'DateFin',service:'EntitePiloteUID'});
   if(edit){const accorde=()=>montre('Motif',val($('#ed-form'),'Statut')!==p.Statut);$('#ed-form').addEventListener('input',accorde);accorde();}

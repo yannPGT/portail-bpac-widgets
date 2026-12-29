@@ -48,7 +48,8 @@
  /* ---------- Réattribution groupée ---------- */
  const ROLES={ResponsableUID:'Responsable',SuperviseurUID:'Superviseur',ValideurUID:'Valideur'};
  /* Travaux ouverts où la personne tient ce rôle à titre propre et que le compte peut réattribuer ; un rôle hérité du projet se change sur le projet. */
- const aReattribuer=(uid,role='ResponsableUID')=>[...S().pm.Missions.filter(m=>m[role]===uid&&!H().closed(m)&&H().canMG(m)),...S().pm.Projets.filter(p=>p[role]===uid&&!clos(p)&&H().canPG(p))];
+ const bloque=(role,o)=>role==='ValideurUID'&&H().valideurProtege(o);
+ const aReattribuer=(uid,role='ResponsableUID')=>[...S().pm.Missions.filter(m=>m[role]===uid&&!H().closed(m)&&H().canMG(m)&&!bloque(role,m)),...S().pm.Projets.filter(p=>p[role]===uid&&!clos(p)&&H().canPG(p)&&!bloque(role,p))];
  const titulaires=role=>[...new Set([...S().pm.Missions,...S().pm.Projets].map(o=>o[role]).filter(Boolean))].filter(u=>aReattribuer(u,role).length).map(u=>[u,H().personne(u)]).sort((a,b)=>a[1].localeCompare(b[1],'fr'));
  /* Un valideur également responsable ne peut se valider lui-même : le circuit de validation disparaît, ce qui doit être su avant. */
  const sansCircuit=(l,role,a)=>role==='SuperviseurUID'||!a?0:l.filter(o=>(role==='ValideurUID'?o.ResponsableUID:isMission(o)?H().valUid(o):o.ValideurUID)===a).length;
