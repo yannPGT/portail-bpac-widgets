@@ -31,7 +31,7 @@
    enregistre(nom('echeances','ics'),'text/calendar',ics(l.map(m=>({uid:m.UID,debut:h.jourDe(m.EcheanceCourante),titre:'Échéance : '+m.Intitule,detail:h.ref(m,'M')+' – '+qui(m.ResponsableUID)})),new Date().toISOString()));},
   'agenda-absences'(){const l=window.PortailConges.confirmees().filter(a=>a.PersonneUID===S().me.uid&&a.Fin>=H().jourCourant());if(!l.length)return say('Aucune absence validée à venir.');
    enregistre(nom('mes-absences','ics'),'text/calendar',ics(l.map(a=>({uid:a.UID,debut:a.Debut,fin:a.Fin,titre:'Absence',detail:window.PortailConges.periode(a),occupe:true})),new Date().toISOString()));},
-  'suivi-conges'(){const {annee,lignes}=window.PortailConges.suiviDonnees();enregistre(nom('suivi-conges-'+annee,'csv'),'text/csv',csv(['Service','Personne','Congés validés','Congés en attente','Droits congés','RTT validés','RTT en attente','Droits RTT'],lignes));},
+  'suivi-conges'(){const {annee,titres,lignes}=window.PortailConges.suiviDonnees();enregistre(nom('suivi-conges-'+annee,'csv'),'text/csv',csv(['Service','Personne',...titres.flatMap(t=>[t+' validés',t+' en attente','Droits '+t])],lignes));},
   'imprimer-planning'(){document.body.classList.add('print-planning');window.addEventListener('afterprint',()=>document.body.classList.remove('print-planning'),{once:true});window.print();}
  };
  const bouton=(k,t)=>`<button type="button" data-export="${k}">${t}</button>`;

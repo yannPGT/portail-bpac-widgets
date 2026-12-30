@@ -25,7 +25,11 @@
  const chefferie=()=>profil()==='Chefferie',valideur=()=>chefferie()||profil()===CHEF;
  const disponible=()=>!S().missing.has('Absences');
  /* Destination et déclaration groupée : proposées une fois la colonne créée dans Grist, avec la règle qui l'accompagne. */
- const missionsDetaillees=()=>demo()||(S().pm.Absences||[]).some(a=>'Destination' in a);
+ /* Colonnes lues dans la table elle-même : une table encore vide les a aussi. */
+ const colonne=(t,c)=>demo()||((S().colonnes||{})[t]||[]).includes(c)||(S().pm[t]||[]).some(l=>c in l);
+ const missionsDetaillees=()=>colonne('Absences','Destination');
+ const avecReliquat=()=>colonne('DroitsConges','Reliquat');
+ const types=()=>Object.keys(R.TYPES).filter(t=>R.TYPES[t].quota!=='Reliquat'||avecReliquat());
 
  /* ---------- Données ---------- */
  const lire=l=>l.map(a=>({...a,Type:texte(a.Type),Debut:isoDay(a.Debut),Fin:isoDay(a.Fin),Motif:texte(a.MotifDerogation),Commentaire:texte(a.Commentaire),Destination:texte(a.Destination)}));
@@ -36,7 +40,7 @@
  /* Droit au télétravail : celui de l'agent s'il est renseigné pour l'année, sinon la règle commune.
     Colonne de texte : Grist met 0 dans une colonne numérique vide, ce qui supprimerait le télétravail ; « 0 » écrit par la chefferie, lui, compte. */
  const maxTeletravail=(uid,an=Number(aujourdhui().slice(0,4)))=>{const d=droits(uid,an),v=d?String(d.Teletravail??'').replace(',','.').trim():'',n=Number(v);return v===''||!(n>=0)||d.Teletravail===0?parametre('TeletravailMax',2):n;};
- const droitTeletravail=()=>demo()||(S().pm.DroitsConges||[]).some(d=>'Teletravail' in d);
+ const droitTeletravail=()=>colonne('DroitsConges','Teletravail');
  const contexte=(l=absences())=>({membres:membresActifs(),absences:l,seuil:parametre('SeuilPermanence',50),ttMax:parametre('TeletravailMax',2),ttMaxDe:maxTeletravail,droits});
  const aConfirmer=a=>a.PersonneUID===me()&&!!(R.TYPES[a.Type]||{}).officiel&&((a.Statut==='Validée'&&!a.SaisieRHLe)||(a.Statut==='Annulée'&&!!a.SaisieRHLe));
  const aDecider=()=>absences().filter(a=>a.PersonneUID!==me()&&agents().has(a.PersonneUID)&&(chefferie()?['En attente chefferie','Annulation demandée'].includes(a.Statut):a.Statut==='En attente service')).sort((a,b)=>a.Debut.localeCompare(b.Debut));
@@ -75,7 +79,7 @@
 
  /* ---------- Planning mensuel ---------- */
  const code=a=>lisible(a)&&R.TYPES[a.Type]?R.TYPES[a.Type].code:({'Télétravail':'TT','Mission extérieure':'MIS','Formation':'FOR'})[a.Affichage||(['Télétravail','Mission extérieure','Formation'].includes(a.Type)?a.Type:'')]||'ABS';
- const NOMS={CA:'Congé annuel',RTT:'RTT',REC:'Récupération',TT:'Télétravail',MIS:'Mission extérieure',FOR:'Formation',ABS:'Absent'};
+ const NOMS={CA:'Congé annuel',REL:'Congé reliquat A-1',RTT:'RTT',REC:'Récupération',TT:'Télétravail',MIS:'Mission extérieure',FOR:'Formation',ABS:'Absent'};
  const classe=(a,c)=>(c==='TT'?'tt':['MIS','FOR'].includes(c)?'mis':'abs')+(R.confirmee(a)?'':' att');
  function cellule(p,j,sit){
   if(!R.ouvre(j))return `<td class="${R.ferie(j)?'fer':'we'}"></td>`;
@@ -108,19 +112,21 @@
   ${prevision(montre,l,seuil)}
   <section class="panel"><div class="plan-abs" tabindex="0" role="region" aria-label="Planning de ${esc(mois)}"><table class="planning"><thead><tr><th scope="col">Personne</th>${jours.map(j=>`<th scope="col" class="${R.ferie(j)?'fer':R.weekend(j)?'we':''}${j===aujourdhui()?' auj':''}"><small>${jourFr(j,{weekday:'narrow'})}</small>${Number(j.slice(8))}</th>`).join('')}</tr></thead>
    ${montre.map(g=>`<tbody><tr class="groupe"><th scope="rowgroup" colspan="${jours.length+1}"><span>${esc(g.titre)}</span></th></tr>${g.l.map(p=>`<tr${p.uid===me()?' class="moi"':''}><th scope="row">${esc(p.nom)}</th>${jours.map(j=>cellule(p,j,toutes)).join('')}</tr>`).join('')}${ligneDispo(g,jours,conf,seuil)}</tbody>`).join('')}</table></div>
-   <ul class="legende"><li><span class="cj tt">TT</span> Télétravail</li><li><span class="cj abs">ABS</span> Absent</li><li><span class="cj mis">MIS</span> Mission, formation (FOR)</li><li><span class="cj abs att">CA</span> En attente</li><li><b class="cle-bas">!2</b> Sous le minimum, ou ni chef ni adjoint</li></ul></section>`;
+   <ul class="legende"><li><span class="cj tt">TT</span> Télétravail</li><li><span class="cj abs">ABS</span> Absent</li>${avecReliquat()?'<li><span class="cj abs">REL</span> Reliquat A-1</li>':''}<li><span class="cj mis">MIS</span> Mission, formation (FOR)</li><li><span class="cj abs att">CA</span> En attente</li><li><b class="cle-bas">!2</b> Sous le minimum, ou ni chef ni adjoint</li></ul></section>`;
  }
 
  /* ---------- Mes demandes ---------- */
  const annees=()=>{const a=Number(aujourdhui().slice(0,4));return [a-1,a,a+1];};
  const choixAnnee=()=>`<select id="cg-annee" aria-label="Année">${annees().map(a=>`<option ${a===vue.annee?'selected':''}>${a}</option>`).join('')}</select>`;
  const dansAnnee=a=>a.Debut.slice(0,4)<=String(vue.annee)&&a.Fin.slice(0,4)>=String(vue.annee);
- function solde(uid,l){const d=droits(uid,vue.annee)||{};return [['Congé annuel','Congés annuels','Conges'],['RTT','RTT','RTT']].map(([type,titre,cle])=>{const u=R.consommation(uid,type,vue.annee,l),q=typeof d[cle]==='number'?d[cle]:null;return {titre,q,...u,reste:q===null?null:q-u.valide-u.attente};});}
+ function solde(uid,l){const d=droits(uid,vue.annee)||{};return [['Congé annuel','Congés annuels','Conges'],...(avecReliquat()?[['Congé reliquat A-1','Reliquat A-1','Reliquat']]:[]),['RTT','RTT','RTT']].map(([type,titre,cle])=>{const u=R.consommation(uid,type,vue.annee,l),q=typeof d[cle]==='number'?d[cle]:null;return {cle,titre,q,...u,reste:q===null?null:q-u.valide-u.attente};});}
+ /* Pour un agent, le reliquat ne s'affiche que s'il en a un. */
+ const sesSoldes=(uid,l)=>solde(uid,l).filter(s=>s.cle!=='Reliquat'||s.q||s.valide||s.attente);
  function mesDemandes(){
   const l=absences(),mes=l.filter(a=>a.PersonneUID===me()&&(dansAnnee(a)||(R.active(a)&&a.Fin>=aujourdhui())||aConfirmer(a))).sort((a,b)=>b.Debut.localeCompare(a.Debut));
   const series=new Map(),seules=[];mes.forEach(a=>{if(a.Type==='Télétravail'&&!R.active(a)&&a.Statut==='Annulée')return;if(a.SerieUID&&R.active(a))series.set(a.SerieUID,l.filter(x=>x.SerieUID===a.SerieUID&&x.PersonneUID===me()));else seules.push(a);});
   const lignes=[...[...series].map(([,x])=>ficheSerie(x)),...seules.map(a=>fiche(a,false))];
-  const cartes=solde(me(),l).map(s=>`<div class="panel solde"><h3>${s.titre}</h3><p><strong>${s.reste===null?R.nb(s.valide):R.nb(s.reste)}</strong> ${s.reste===null?`jour${s.valide>1?'s':''} validé${s.valide>1?'s':''}`:`restant${s.reste>1?'s':''} sur ${R.nb(s.q)}`}</p><small>${s.reste===null?'Droits non renseignés par la chefferie':R.nb(s.valide)+' validé'+(s.valide>1?'s':'')}${s.attente?` · ${R.nb(s.attente)} en attente`:''}</small></div>`).join('');
+  const cartes=sesSoldes(me(),l).map(s=>`<div class="panel solde"><h3>${s.titre}</h3><p><strong>${s.reste===null?R.nb(s.valide):R.nb(s.reste)}</strong> ${s.reste===null?`jour${s.valide>1?'s':''} validé${s.valide>1?'s':''}`:`restant${s.reste>1?'s':''} sur ${R.nb(s.q)}`}</p><small>${s.reste===null?'Droits non renseignés par la chefferie':R.nb(s.valide)+' validé'+(s.valide>1?'s':'')}${s.attente?` · ${R.nb(s.attente)} en attente`:''}</small>${s.cle==='Reliquat'?`<small>${new Date().toISOString().slice(0,10)>vue.annee+'-03-31'?'Échéance du 31/03 dépassée : dérogation nécessaire':'À prendre au plus tard le 31/03/'+vue.annee}</small>`:''}</div>`).join('');
   return `<div class="bar mois"><p class="muted">Suivi indicatif : l’application officielle fait foi.</p>${choixAnnee()}</div><div class="soldes">${cartes}</div>
   <section class="panel"><h3><span>Mes demandes <small>${lignes.length||''}</small></span></h3>${lignes.length?`<ul class="demandes">${lignes.join('')}</ul>`:`<p class="empty">Aucune demande en ${vue.annee}.</p>`}</section>`;
  }
@@ -152,7 +158,7 @@
   const col=s=>`<td>${R.nb(s.valide)}${s.q===null?'':' / '+R.nb(s.q)}${s.attente?`<small>${R.nb(s.attente)} en attente</small>`:''}</td><td>${s.reste===null?'<span class="muted">—</span>':s.reste<0?`<strong>${R.nb(s.reste)}</strong>`:R.nb(s.reste)}</td>`;
   const reste=p=>l.filter(a=>a.PersonneUID===p.uid&&dansAnnee(a)&&(R.TYPES[a.Type]||{}).officiel&&a.Statut==='Validée'&&!a.SaisieRHLe).length;
   return `<div class="bar mois"><p class="muted">Jours validés sur les droits ouverts. Suivi indicatif : l’application officielle fait foi.</p>${choixAnnee()}</div>
-  <section class="panel"><div class="tablewrap"><table class="rtable charge suivi-abs" aria-label="Suivi des congés et RTT ${vue.annee}"><thead><tr><th>Personne</th><th>Congés</th><th>Congés restants</th><th>RTT</th><th>RTT restants</th><th>Saisie officielle à faire</th></tr></thead>${gs.map(g=>`<tbody><tr class="groupe"><th scope="rowgroup" colspan="6">${esc(g.titre)}</th></tr>${g.l.map(p=>{const s=solde(p.uid,l),n=reste(p);return `<tr><td>${chefferie()?`<button type="button" class="linklike strong" data-conge="droits" data-uid="${esc(p.uid)}" aria-label="Droits ${vue.annee} : ${esc(p.nom)}">${esc(p.nom)}</button>`:`<span class="strong">${esc(p.nom)}</span>`}</td>${s.map(col).join('')}<td>${n||'<span class="muted">0</span>'}</td></tr>`;}).join('')}</tbody>`).join('')}</table></div>${chefferie()?'<p class="muted">Sélectionnez une personne pour saisir ses droits annuels.</p>':''}</section>`;
+  <section class="panel"><div class="tablewrap"><table class="rtable charge suivi-abs" aria-label="Suivi des congés et RTT ${vue.annee}"><thead><tr><th>Personne</th><th>Congés</th><th>Congés restants</th>${avecReliquat()?'<th>Reliquat A-1</th><th>Reliquat restant</th>':''}<th>RTT</th><th>RTT restants</th><th>Saisie officielle à faire</th></tr></thead>${gs.map(g=>`<tbody><tr class="groupe"><th scope="rowgroup" colspan="${avecReliquat()?8:6}">${esc(g.titre)}</th></tr>${g.l.map(p=>{const s=solde(p.uid,l),n=reste(p);return `<tr><td>${chefferie()?`<button type="button" class="linklike strong" data-conge="droits" data-uid="${esc(p.uid)}" aria-label="Droits ${vue.annee} : ${esc(p.nom)}">${esc(p.nom)}</button>`:`<span class="strong">${esc(p.nom)}</span>`}</td>${s.map(col).join('')}<td>${n||'<span class="muted">0</span>'}</td></tr>`;}).join('')}</tbody>`).join('')}</table></div>${chefferie()?'<p class="muted">Sélectionnez une personne pour saisir ses droits annuels.</p>':''}</section>`;
  }
  function view(){
   if(!T().ensure())return;
@@ -181,7 +187,7 @@
  function formulaire(a,jour,modif){
   const e=E(),x=a||(modif&&modif.a)||{Type:'Congé annuel',Debut:jour||premierOuvre(vue.mois+'-01'),Fin:'',DebutPeriode:'Matin',FinPeriode:'Après-midi'},ag=[...agents()].filter(u=>u!==me()),sel=(n,l,c)=>`<select name="${n}">${e.options(l,c)}</select>`,groupe=!a&&!modif&&ag.length>0&&missionsDetaillees();
   e.dlg(modif?(modif.suite?'Modifier la récurrence':modif.a.SerieUID?'Modifier cette date':'Modifier le télétravail'):a?'Modifier la demande':'Nouvelle demande',`${modif?`<p class="contexte">${modif.suite?`Remplace ${H().pl(modif.l.length,'date','dates')} à partir du ${esc(jourFr(modif.a.Debut,{weekday:'long',day:'numeric',month:'long'}))}. Les dates passées sont conservées.`:`Remplace le ${esc(jourFr(modif.a.Debut,{weekday:'long',day:'numeric',month:'long'}))}.${modif.a.SerieUID?' Les autres dates ne changent pas.':''}`}</p>`:''}${a&&(texte(a.Decision)||texte(a.AvisService))?`<p class="contexte pre">${esc(texte(a.Decision)||texte(a.AvisService))}</p>`:''}
-   ${e.field('Type *',a||modif?`<input value="${esc(x.Type)}" disabled>`:sel('Type',Object.keys(R.TYPES),x.Type))}
+   ${e.field('Type *',a||modif?`<input value="${esc(x.Type)}" disabled>`:sel('Type',types(),x.Type))}
    ${!a&&!modif&&ag.length?e.field('Pour',`<select name="Pour">${e.options([[me(),'Moi-même'],...ag.map(u=>[u,H().personne(u)]).sort((p,q)=>p[1].localeCompare(q[1],'fr'))],me())}</select>`):''}
    ${missionsDetaillees()&&!modif?e.field('Destination et objet',`<input name="Destination" maxlength="250" value="${esc(x.Destination||'')}">`,'Facultatif. Visible de l’agent et de ses valideurs.'):''}
    ${groupe?`<fieldset class="choix cols" id="cg-qui"><legend>Participants</legend>${[[me(),'Moi-même'],...ag.map(u=>[u,H().personne(u)]).sort((p,q)=>p[1].localeCompare(q[1],'fr'))].map(([u,n],i)=>`<label><input type="checkbox" name="Participants" value="${esc(u)}" ${i?'':'checked'}><span>${esc(n)}</span></label>`).join('')}</fieldset>`:''}
@@ -291,8 +297,8 @@
  function droitsForm(uid){
   vue.annee=vue.annee||Number(aujourdhui().slice(0,4));
   const e=E(),d=droits(uid,vue.annee),tt=droitTeletravail(),n=(k,t,max=80,aide='')=>e.field(t,`<input type="number" name="${k}" min="0" max="${max}" step="0.5" value="${d&&(typeof d[k]==='number'||(k==='Teletravail'&&typeof d[k]==='string'))?d[k]:''}">`,aide);
-  e.dlg('Droits '+vue.annee,`<p><strong>${esc(H().personne(uid))}</strong></p><div class="ed-grid">${n('Conges','Congés annuels (jours)')}${n('RTT','RTT (jours)')}${tt?n('Teletravail','Télétravail (jours par semaine)',5,'Sans indication, la règle commune s’applique : '+R.nb(parametre('TeletravailMax',2))+' par semaine.'):''}</div><p class="muted">Reportez les droits de l’application officielle, reliquats compris.</p>`);
-  $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const v=k=>{const t=ev.target.elements[k].value;return t===''?null:Number(t);},f={Conges:v('Conges'),RTT:v('RTT'),...(tt?{Teletravail:v('Teletravail')}:{})};e.err('');
+  e.dlg('Droits '+vue.annee,`<p><strong>${esc(H().personne(uid))}</strong></p><div class="ed-grid">${n('Conges','Congés annuels (jours)')}${avecReliquat()?n('Reliquat','Reliquat A-1 (jours)',80,'Congés de '+(vue.annee-1)+' non pris, à prendre au plus tard le 31/03/'+vue.annee+', sauf dérogation.'):''}${n('RTT','RTT (jours)')}${tt?n('Teletravail','Télétravail (jours par semaine)',5,'Sans indication, la règle commune s’applique : '+R.nb(parametre('TeletravailMax',2))+' par semaine.'):''}</div><p class="muted">Reportez les droits de l’application officielle${avecReliquat()?' : le reliquat se saisit à part, sans l’ajouter aux congés annuels':', reliquats compris'}.</p>`);
+  $('#ed-form').onsubmit=async ev=>{ev.preventDefault();const v=k=>{const t=ev.target.elements[k].value;return t===''?null:Number(t);},f={Conges:v('Conges'),...(avecReliquat()?{Reliquat:v('Reliquat')}:{}),RTT:v('RTT'),...(tt?{Teletravail:v('Teletravail')}:{})};e.err('');
    if(tt&&f.Teletravail!==null&&f.Teletravail>5)return e.err('Le télétravail ne peut pas dépasser 5 jours par semaine.');
    if(Object.values(f).some(x=>x!==null&&(!(x>=0)||x>80||x*2%1)))return e.err('Saisissez des jours ou demi-journées, de 0 à 80.');
    const ligne={...f,...(tt?{Teletravail:f.Teletravail===null?'':String(f.Teletravail)}:{})};
@@ -326,6 +332,6 @@
 
  /* Absences confirmées, hors télétravail, avec le service de la personne ; le type n'est pas transmis. */
  const confirmees=()=>{const m=new Map(membresActifs().map(p=>[p.uid,p.ent]));return absences().filter(a=>R.confirmee(a)&&!R.estTT(a)&&m.has(a.PersonneUID)).map(({UID,PersonneUID,Debut,Fin,DebutPeriode,FinPeriode})=>({UID,PersonneUID,Debut,Fin,DebutPeriode,FinPeriode,ent:m.get(PersonneUID)}));};
- const suiviDonnees=()=>{const l=absences(),ag=agents(),v=x=>x===null?'':String(x).replace('.',',');return {annee:vue.annee,lignes:services(membresActifs().filter(p=>ag.has(p.uid))).flatMap(g=>g.l.map(p=>[g.titre,p.nom,...solde(p.uid,l).flatMap(s=>[v(s.valide),v(s.attente),v(s.q)])]))};};
- window.PortailConges={maxTeletravail,droitsForm,nb:R.nb,tientDroits:chefferie,annee:()=>vue.annee||(vue.annee=Number(aujourdhui().slice(0,4))),solde:uid=>solde(uid,absences()),confirmees,suiviDonnees,view,accueil,attentes,disponible,absences,lisible,periode,membresActifs};
+ const suiviDonnees=()=>{const l=absences(),ag=agents(),v=x=>x===null?'':String(x).replace('.',',');return {annee:vue.annee,titres:solde('',[]).map(s=>s.titre),lignes:services(membresActifs().filter(p=>ag.has(p.uid))).flatMap(g=>g.l.map(p=>[g.titre,p.nom,...solde(p.uid,l).flatMap(s=>[v(s.valide),v(s.attente),v(s.q)])]))};};
+ window.PortailConges={maxTeletravail,droitsForm,nb:R.nb,tientDroits:chefferie,annee:()=>vue.annee||(vue.annee=Number(aujourdhui().slice(0,4))),solde:uid=>sesSoldes(uid,absences()),confirmees,suiviDonnees,view,accueil,attentes,disponible,absences,lisible,periode,membresActifs};
 })();

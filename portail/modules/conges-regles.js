@@ -6,6 +6,7 @@
  /* circuit : soumis à validation ; quota : décompté des droits annuels ; officiel : à saisir dans l'application officielle. */
  const TYPES={
   'Congé annuel':{code:'CA',circuit:true,quota:'Conges',officiel:true},
+  'Congé reliquat A-1':{code:'REL',circuit:true,quota:'Reliquat',officiel:true},
   'RTT':{code:'RTT',circuit:true,quota:'RTT',officiel:true},
   'Récupération':{code:'REC',circuit:true,officiel:true},
   'Télétravail':{code:'TT',disponible:true},
@@ -87,8 +88,12 @@
    const chefs=service.filter(p=>p.encadrant),l=cs.filter(c=>!chefs.some(p=>disponible(p.uid,c,apres)));
    if(l.length)out.push({regle:'Encadrement',texte:`Ni chef de service ni adjoint disponible (${cite(l)}).`});
   }
+  /* Le reliquat se prend jusqu'au 31 mars ; au-delà, la demande passe avec un motif de dérogation. */
+  if(type.quota==='Reliquat'){const an=String(d.Debut).slice(0,4);if(String(d.Fin||d.Debut)>`${an}-03-31`)out.push({regle:'Échéance',texte:`${d.Type} : à prendre au plus tard le 31/03/${an}, sauf dérogation.`});}
   if(type.quota)[...new Set(cs.map(c=>c.slice(0,4)))].forEach(annee=>{
-   const dr=ctx.droits(d.PersonneUID,Number(annee)),q=dr&&dr[type.quota];if(typeof q!=='number')return;
+   const dr=ctx.droits(d.PersonneUID,Number(annee));
+   /* Sans reliquat ouvert, tout jour posé à ce titre est une exception ; les autres droits non renseignés ne sont pas contrôlés. */
+   const q=type.quota==='Reliquat'?Number(dr&&dr.Reliquat)||0:dr&&dr[type.quota];if(typeof q!=='number')return;
    const u=consommation(d.PersonneUID,d.Type,annee,autres),t=u.valide+u.attente+cs.filter(c=>c.startsWith(annee)).length/2;
    if(t>q)out.push({regle:'Quota',texte:`${d.Type} : ${nb(t)} jours posés en ${annee}, pour ${nb(q)} ouverts.`});
   });
